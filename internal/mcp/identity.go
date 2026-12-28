@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +29,6 @@ const grokClient = "grok-shell-koinon"
 
 const grokUnifiedClient = "Cursor"
 
-const grokActiveSessionsMaxBytes = 1 << 20
-
 type grokParent int
 
 const (
@@ -39,177 +37,215 @@ const (
 	grokLeader                   // Grok process with arguments that begin with `agent leader`
 )
 
-// grokProcess recognizes the server's parent by executable basename. Arguments that begin
-// with `agent leader` distinguish the leader from a terminal session.
-func grokProcess(command func(int) (string, []string, error), pid int) grokParent {
+// grokProcess checks the classic client's parent and intervening wrappers for
+// leader mode. The native client name and environment supply the session.
+func grokProcess(command func(int) (string, []string, error), parents func() (map[int]int, error), pid int) grokParent {
 	if command == nil || pid <= 1 {
 		return grokNone
 	}
 	executable, args, err := command(pid)
-	if err != nil {
+	if err != nil || len(args) == 0 {
 		return grokNone
 	}
-	if !platform.GrokExecutable(executable) {
-		return grokNone
-	}
-	if len(args) >= 3 && args[1] == "agent" && args[2] == "leader" {
+	if platform.GrokLeader(args) {
 		return grokLeader
+	}
+	if parents == nil || !classicGrokShellWrapper(executable, args) {
+		return grokTUI
+	}
+	table, err := parents()
+	if err != nil {
+		return grokTUI
+	}
+	for ancestor, hops := table[pid], 0; ancestor > 1 && hops < 4; ancestor, hops = table[ancestor], hops+1 {
+		executable, args, err := command(ancestor)
+		if err != nil {
+			break
+		}
+		if platform.GrokLeader(args) {
+			return grokLeader
+		}
+		if !classicGrokShellWrapper(executable, args) {
+			break
+		}
 	}
 	return grokTUI
 }
 
-func isGrokAgentHost(command func(int) (string, []string, error), env func(int, string) (string, error), pid int) bool {
-	if command == nil || pid <= 1 {
+// The classic transport is normally a direct child. Only a shell command or
+// script can take this leader check past an intervening process.
+func classicGrokShellWrapper(executable string, args []string) bool {
+	if len(args) < 2 {
 		return false
 	}
-	_, args, err := command(pid)
-	if err != nil {
-		return false
-	}
-	hasScript := false
-	hasRouting := false
-	for _, arg := range args {
-		if arg == "xai-grok-agent-host.cjs" || strings.HasSuffix(arg, "/xai-grok-agent-host.cjs") {
-			hasScript = true
-		}
-		if arg == "--grok-host-server" || arg == "--hosted-mcp-routing" {
-			hasRouting = true
-		}
-	}
-	if !hasScript {
-		return false
-	}
-	if hasRouting {
+	switch filepath.Base(executable) {
+	case "sh", "dash", "bash", "zsh", "ksh", "fish":
 		return true
+	default:
+		return false
 	}
-	if env != nil {
-		if app, err := env(pid, "GROK_AGENT_HOST_HOST_APP_NAME"); err == nil && app == "grok-build-tui" {
-			return true
-		}
-	}
-	return false
 }
 
-func isGrokSupervisor(command func(int) (string, []string, error), pid int) bool {
-	if command == nil || pid <= 1 {
-		return false
-	}
-	executable, args, err := command(pid)
-	if err != nil {
-		return false
-	}
-	if filepath.Base(strings.TrimSuffix(executable, " (deleted)")) == "grok-agent-host-supervisor" {
-		return true
-	}
-	for _, arg := range args {
-		if strings.Contains(arg, "grok-agent-host-supervisor") {
-			return true
-		}
-	}
-	return false
+type grokAncestry struct {
+	kind                   grokParent
+	hostPID                int
+	hostStart, parentStart int64
+	routed                 bool
 }
 
-func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error)) (grokParent, int) {
-	if parentPID <= 1 || parents == nil || command == nil {
-		return grokNone, 0
+// grokUnifiedAncestor resolves Cursor's Grok host through the local process tree.
+// A routing command can name a host in the ancestry. A marker-only process
+// can supply its own session, identified by the registry and pinned start.
+func grokUnifiedAncestor(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error), start func(int) (int64, error), getenv func(string) string) grokAncestry {
+	if parentPID <= 1 || command == nil || start == nil {
+		return grokAncestry{}
 	}
-	if !isGrokAgentHost(command, env, parentPID) {
-		return grokNone, 0
+	parentStart, startErr := start(parentPID)
+	if startErr != nil {
+		parentStart = 0
+	}
+	_, parentArgs, err := command(parentPID)
+	if err != nil {
+		return grokAncestry{}
+	}
+	if !platform.GrokRouting(parentArgs) {
+		// An inherited marker can identify only its own live session. It
+		// cannot authorize following a parent or recovering the parent's state.
+		if env == nil || parentStart <= 0 {
+			return grokAncestry{}
+		}
+		app, err := env(parentPID, "GROK_AGENT_HOST_HOST_APP_NAME")
+		if err != nil || app != "grok-build-tui" {
+			return grokAncestry{}
+		}
+		if platform.GrokLeader(parentArgs) {
+			return grokAncestry{kind: grokLeader, hostPID: parentPID, hostStart: parentStart, parentStart: parentStart}
+		}
+		dir := grokIdentityHome(env, getenv, parentPID, parentPID)
+		if platform.GrokActiveSession(dir, parentPID, parentStart).HostMatched {
+			return grokAncestry{kind: grokTUI, hostPID: parentPID, hostStart: parentStart, parentStart: parentStart}
+		}
+		return grokAncestry{parentStart: parentStart}
+	}
+	if parents == nil {
+		return grokAncestry{}
 	}
 	table, err := parents()
 	if err != nil {
-		return grokNone, 0
+		return grokAncestry{}
 	}
-	pid := table[parentPID]
-	for hops := 0; pid > 1 && hops < 4; hops++ {
-		if kind := grokProcess(command, pid); kind != grokNone {
-			return kind, pid
+	routedPID := grokRoutedHostPID(parentArgs)
+	for pid, hops := parentPID, 0; pid > 1 && hops <= 4; pid, hops = table[pid], hops+1 {
+		hostStart := parentStart
+		args := parentArgs
+		if pid != parentPID {
+			hostStart, err = start(pid)
+			if err != nil || hostStart <= 0 {
+				break
+			}
+			_, args, err = command(pid)
+			if err != nil {
+				break
+			}
 		}
-		if !isGrokSupervisor(command, pid) {
-			return grokNone, 0
+		if platform.GrokLeader(args) {
+			return grokAncestry{kind: grokLeader, hostPID: pid, hostStart: hostStart, parentStart: parentStart}
 		}
-		pid = table[pid]
+		if parentStart <= 0 || hostStart <= 0 {
+			break
+		}
+		host := grokAncestry{kind: grokTUI, hostPID: pid, hostStart: hostStart, parentStart: parentStart, routed: true}
+		match := platform.GrokActiveSession(grokIdentityHome(env, getenv, parentPID, pid), pid, hostStart)
+		// Multiple live rows prove the host and leave its session unresolved.
+		if match.HostMatched || platform.GrokSessionArg(args) != "" || pid == routedPID {
+			if routedPID == 0 || pid == routedPID {
+				return host
+			}
+			break
+		}
+		// A PID route can traverse anonymous wrappers, but otherwise the first
+		// process not proven to be a routing relay could be the unresolved host.
+		if routedPID == 0 && pid != parentPID && !platform.GrokRouting(args) {
+			break
+		}
 	}
-	return grokNone, 0
+	return grokAncestry{parentStart: parentStart, routed: true}
 }
 
-// GrokUnifiedDaemonEnv returns KOINON_STATE_DIR and KOINON_DAEMON_ADDRESS from a verified Grok unified ancestor.
-func GrokUnifiedDaemonEnv(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error)) (stateDir, daemonAddr string) {
-	if env == nil {
-		return "", ""
-	}
-	kind, hostPID := grokUnifiedAncestor(parentPID, parents, command, env)
-	if kind != grokTUI {
-		return "", ""
-	}
-	for _, pid := range []int{parentPID, hostPID} {
-		if pid <= 1 {
+// Grok can name its terminal directly with a /proc/PID/exe routing argument.
+func grokRoutedHostPID(args []string) int {
+	for i := 1; i < len(args); i++ {
+		name, value, inline := strings.Cut(args[i], "=")
+		if name != "--grok-host-server" {
 			continue
 		}
-		if v, err := env(pid, "KOINON_STATE_DIR"); err == nil && platform.CleanAbsolutePath(v) {
-			addr, _ := env(pid, "KOINON_DAEMON_ADDRESS")
-			return v, addr
+		if !inline && i+1 < len(args) {
+			value = args[i+1]
+		}
+		path, proc := strings.CutPrefix(value, "/proc/")
+		pidText, exe := strings.CutSuffix(path, "/exe")
+		if pid, err := strconv.Atoi(pidText); proc && exe && err == nil && pid > 1 {
+			return pid
 		}
 	}
-	return "", ""
+	return 0
 }
 
-func grokSessionIDFromArgs(args []string) string {
-	for i := 1; i < len(args); i++ {
-		if args[i] == "--session-id" && i+1 < len(args) {
-			return strings.TrimSpace(args[i+1])
+func grokIdentityHome(env func(int, string) (string, error), getenv func(string) string, parent, host int) string {
+	if getenv != nil {
+		if dir := getenv("GROK_HOME"); filepath.IsAbs(dir) {
+			return dir
 		}
-		if v, ok := strings.CutPrefix(args[i], "--session-id="); ok {
-			return strings.TrimSpace(v)
+	}
+	if env != nil {
+		if dir, err := env(parent, "GROK_HOME"); err == nil && filepath.IsAbs(dir) {
+			return dir
+		}
+		if host != parent {
+			if dir, err := env(host, "GROK_HOME"); err == nil && filepath.IsAbs(dir) {
+				return dir
+			}
+		}
+	}
+	if getenv != nil {
+		if home := getenv("HOME"); filepath.IsAbs(home) {
+			return filepath.Join(home, ".grok")
 		}
 	}
 	return ""
 }
 
-func grokSessionIDFromActiveSessions(grokDir string, hostPID int, hostStart int64, hasStart bool) (string, bool) {
-	if !filepath.IsAbs(grokDir) || hostPID <= 1 {
-		return "", false
+// GrokUnifiedDaemonEnv returns KOINON_STATE_DIR and KOINON_DAEMON_ADDRESS from a verified Grok unified ancestor.
+func GrokUnifiedDaemonEnv(parentPID int, parents func() (map[int]int, error), command func(int) (string, []string, error), env func(int, string) (string, error), start func(int) (int64, error), getenv func(string) string) (stateDir, daemonAddr string) {
+	if env == nil {
+		return "", ""
 	}
-	path := filepath.Join(grokDir, "active_sessions.json")
-	f, err := platform.OpenOwned(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", false
+	host := grokUnifiedAncestor(parentPID, parents, command, env, start, getenv)
+	if host.kind == grokLeader || host.parentStart <= 0 || host.kind == grokNone && !host.routed {
+		return "", ""
+	}
+	if current, err := start(parentPID); err != nil || current != host.parentStart {
+		return "", ""
+	}
+	if state, address := grokProcessDaemonEnv(env, parentPID); state != "" {
+		return state, address
+	}
+	if host.kind == grokTUI && host.hostPID != parentPID {
+		if current, err := start(host.hostPID); err != nil || current != host.hostStart {
+			return "", ""
 		}
-		return "", true
+		return grokProcessDaemonEnv(env, host.hostPID)
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, grokActiveSessionsMaxBytes+1))
-	if err != nil || len(data) > grokActiveSessionsMaxBytes {
-		return "", true
+	return "", ""
+}
+
+func grokProcessDaemonEnv(env func(int, string) (string, error), pid int) (string, string) {
+	state, err := env(pid, "KOINON_STATE_DIR")
+	if err != nil || !platform.CleanAbsolutePath(state) {
+		return "", ""
 	}
-	type activeSession struct {
-		SessionID string          `json:"session_id"`
-		PID       int             `json:"pid"`
-		PIDStart  json.RawMessage `json:"pid_start"`
-	}
-	var list []activeSession
-	if json.Unmarshal(data, &list) != nil {
-		return "", true
-	}
-	var match string
-	for _, entry := range list {
-		if entry.PID != hostPID || entry.SessionID == "" {
-			continue
-		}
-		rawStart := strings.TrimSpace(string(entry.PIDStart))
-		if rawStart != "" && rawStart != "null" {
-			var parsed int64
-			if !hasStart || json.Unmarshal(entry.PIDStart, &parsed) != nil || parsed != hostStart {
-				continue
-			}
-		}
-		if match != "" && match != entry.SessionID {
-			return "", true
-		}
-		match = entry.SessionID
-	}
-	return match, true
+	address, _ := env(pid, "KOINON_DAEMON_ADDRESS")
+	return state, address
 }
 
 func (s *server) grokSessionID() string {
@@ -226,21 +262,17 @@ func (s *server) grokSessionID() string {
 	if !alive {
 		return ""
 	}
-	grokDir := s.hostEnv("GROK_HOME")
-	if !filepath.IsAbs(grokDir) {
-		grokDir = ""
-		if s.c.Getenv != nil {
-			if home := s.c.Getenv("HOME"); filepath.IsAbs(home) {
-				grokDir = filepath.Join(home, ".grok")
-			}
-		}
-	}
-	if id, filePresent := grokSessionIDFromActiveSessions(grokDir, hostPID, hostStart, true); filePresent {
-		return id
+	grokDir := grokIdentityHome(s.processEnv, s.c.Getenv, s.c.ParentPID, hostPID)
+	if match := platform.GrokActiveSession(grokDir, hostPID, hostStart); match.Present {
+		return match.SessionID
 	}
 	if s.c.Command != nil {
+		_, parentArgs, err := s.c.Command(s.c.ParentPID)
+		if err != nil || !platform.GrokRouting(parentArgs) {
+			return ""
+		}
 		if _, args, err := s.c.Command(hostPID); err == nil {
-			if id := grokSessionIDFromArgs(args); id != "" {
+			if id := platform.GrokSessionArg(args); id != "" {
 				return id
 			}
 		}
@@ -255,14 +287,6 @@ const openCodeField = "koinon_session"
 
 // callerFields may never come from tool arguments: a model must not choose its identity.
 var callerFields = []string{"caller", "family", "id", "as", "session", "session_id"}
-
-func claudeProcess(command func(int) (string, []string, error), pid int) bool {
-	if command == nil || pid <= 1 {
-		return false
-	}
-	executable, args, err := command(pid)
-	return err == nil && platform.ClaudeCommand(executable, args)
-}
 
 // codexSubagent reports whether a Codex call may come from a thread other than the user's
 // own: its turn metadata, an object or a JSON string, names a thread_source other than
@@ -482,6 +506,9 @@ func (s *server) identity(meta map[string]json.RawMessage, args map[string]json.
 		}
 	}
 	s.mu.Lock()
+	if s.client == grokUnifiedClient && s.grok == grokNone {
+		s.resolveGrokHost()
+	}
 	client, claude, grok := s.client, s.claude, s.grok
 	s.mu.Unlock()
 	text := func(raw json.RawMessage) string {

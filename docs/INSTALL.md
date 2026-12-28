@@ -33,7 +33,7 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading from v0.13.15 to v0.13.16, make a
+migrates the state. Before upgrading to v0.13.17 from a release that uses schema 44, make a
 [stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
 
 ```sh
@@ -536,7 +536,7 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading from v0.13.15 to v0.13.16, make a
+Before upgrading to v0.13.17 from a release that uses schema 44, make a
 [stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, follow the upgrade and restart steps under Homebrew above.
@@ -818,13 +818,19 @@ installed binary; run it once. It rewrites an unedited Koinon MCP entry and stat
 status line that you edited stays as it is (`statusline_changed`); change its path yourself.
 Permission rules for the new path are offered as before, only after a yes at a terminal; rules
 for an old path stay. Setup does not create an agent conversation.
-Codex and Antigravity identify the calling conversation on every MCP call; Claude uses its
-native session environment and verified executable; OpenCode needs the managed identity
-plugin; Grok uses the `GROK_SESSION_ID` that Grok Build gives its MCP server (with a verified
-Grok terminal process as the server's parent). Under Grok 2.0.15+ unified `agent-host`
-(`xai-grok-agent-host.cjs` under a verified Grok terminal ancestor), Koinon recovers the
-session ID from owner-checked `active_sessions.json` or, when that file is absent (or no
-absolute `GROK_HOME`/`HOME` is set), the Grok ancestor's `--session-id` argument (#1002). Start Claude Code, Codex, Antigravity, OpenCode
+Codex and Antigravity identify the calling conversation on every MCP call. Claude Code
+uses the native session environment it gives Koinon's MCP server. OpenCode needs the
+managed identity plugin. Older classic Grok uses the MCP server's `GROK_SESSION_ID`.
+For the unified Grok and Cursor binary, native routing can identify the nearest host.
+Koinon reads the host's owned registry entry, or the host's `--session-id` when that
+registry is absent. A parent with only the Grok app marker needs its own registry
+row. If two sessions overlap in that host, retry the tool after the session switch
+finishes. If an already open Grok session keeps returning `identity_unavailable`
+after a Koinon upgrade, restart the agent session so the MCP transport can establish
+a fresh host binding. A provider version whose helper lacks both a matching row and
+a verified routing argument needs an upgrade. Grok and Claude caller identity work
+when the agent executable is renamed (ADR 001, Decision 1).
+Start Claude Code, Codex, Antigravity, OpenCode
 and Grok Build through `koinon claude`, `koinon codex`, `koinon agy`, `koinon opencode` and
 `koinon grok` for participant features. After setup, a
 native CLI started directly registers as a plain peer at its first tool call. It can use its
@@ -1126,8 +1132,8 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. To roll back from v0.13.16 to v0.13.15, use the pre-upgrade schema 44
-backup. Run `koinon remote disable` to end restored remote logins and set a new password with
+state. To roll back from v0.13.17 to an earlier schema 44 release, use the
+pre-upgrade schema 44 backup from that release. Run `koinon remote disable` to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
 reconfiguring either listener.
 
@@ -1167,7 +1173,7 @@ backup of the state root. v0.13.11, v0.13.12, and v0.13.13 keep schema 43. v0.13
 store to schema 44 (`#1043`), adding `review_outcomes` and `fix_loop_state` for programmatic
 fix-loop detection; after upgrading to schema 44, binaries through v0.13.13 refuse the store, so
 rolling back to v0.13.13 requires a private pre-upgrade schema 43 backup of the state root.
-v0.13.15 and v0.13.16 keep schema 44. See the backup and rollback steps above.
+v0.13.15 through v0.13.17 keep schema 44. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

@@ -253,10 +253,8 @@ func (v *ObservedValue) valid(group string, now int64) bool {
 	return false
 }
 
-// terminalVerified reports whether a session's terminal can be attributed to it: a launched
-// session (its registration carried a verified launch ID), or a Claude session, whose MCP
-// server is the child of that Claude process. A shared server's environment alone proves
-// nothing about the sessions it serves.
+// terminalVerified reports whether the daemon accepts a terminal report from
+// a session registered with a verified launch ID or a Claude-family session.
 func terminalVerified(s Session) bool {
 	if s.Family == "claude" {
 		return true

@@ -306,7 +306,7 @@ func (s *Store) verdictCaller(ctx context.Context, reporter *ObservationReporter
 			peer, hostPID, hostStart = matches[0].name, pid, matches[0].start
 		default:
 			executable, args, err := s.processCommand(pid)
-			if err != nil || platform.AgentCommand(executable, args) {
+			if err != nil || platform.AgentProcess(executable, args, pid, s.processEnvironment, s.processStart) {
 				return "cli"
 			}
 			if pid, err = parentOf(s.processParent, pid); err != nil {
