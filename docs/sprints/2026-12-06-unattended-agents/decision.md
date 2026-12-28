@@ -237,3 +237,20 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
 - **Reason and scope:** Ship support for renamed agent executables promptly,
   with one stopped-state backup and daemon restart per host. Both releases
   use schema 44.
+
+## Prepare the Darwin adapter release (`v0.13.18`)
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-28 21:19 UTC.
+- **Context:** The team could release the macOS adapter fix (#1127) as soon
+  as its pull request merged, wait to bundle the reviewed #1128, #1124 and
+  #1125 fixes, or include #1129 and #1120 as well.
+- **Decision:** Robert approved “Fast-track v0.13.18 with #1127 alone
+  immediately after PR #1130 merges into develop.” The approved scope moves
+  #1128, #1124, #1125, #1129 and #1120 to v0.13.19. This replaces the
+  v0.13.17 decision's target release for #1120.
+- **Reason and scope:** Ship the Darwin adapters without waiting for unrelated
+  pull request checks. Verify the upgrade from published v0.13.17. Both releases
+  use schema 44. Include the failed-CI account in the promotion pull request and
+  follow WDR 004, Decision 8 for promotion.
+- **Status:** In force.
