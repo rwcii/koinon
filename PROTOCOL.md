@@ -712,8 +712,8 @@ admits a cycle when the family has a registered cycle adapter, the session still
 and tmux pane that its Enable pinned, it has no unfinished cycle (nor has its host), and fewer
 than 16 cycles are unfinished. Chunk 03 registers the Claude Code adapter, chunk 04 the Codex
 adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515
-the Grok adapter, so every family has one; each adapter's probe limits it to the platforms
-where its native checks passed and checks no version (PDR 006, Decision 5). Admission is one ordinary transaction: the
+the Grok adapter. Each adapter's probe admits Linux and macOS and accepts any version of its
+CLI (PDR 006, Decision 5). Admission is one ordinary transaction: the
 cycle row, its first event `requested admitted`, an audit record and the typed request in the
 session's own inbox. The request's sender is the reserved system identity `overwatch`
 (`sender_family` and `sender_id` `overwatch`, `sender_name` `overwatch`), with `system_kind`
@@ -1124,8 +1124,9 @@ shows exactly that text.
 
 Probe needs Linux or macOS (`platform_unverified` elsewhere), the host's `HOME`
 (`native_registry_unavailable`), and the pane (`pane_unproven` or `tmux_unavailable`). Before
-the clear it needs the session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
-line (`statusline_unverified`, with the setup step); and the effective pickup entry. The
+the clear it needs the session's own conversation as its latest context epoch (`epoch_unverified`).
+Every probe also needs Koinon's status line (`statusline_unverified`, with the setup step) and
+the effective pickup entry. The
 `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must match the enabled
 entry that `agy-statusline.json` records and run `hook agy-status`. The check treats an absent
 `enabled` field as equivalent to `enabled: true` and requires all other fields to match.
@@ -1218,11 +1219,12 @@ while a fresh read shows exactly that text.
 
 Probe needs Linux or macOS (`platform_unverified` elsewhere), the host's `HOME`, a readable
 `GROK_HOME` environment (`native_registry_unavailable` if the read fails), and the pane
-(`pane_unproven` or `tmux_unavailable`). Before the reset it needs the session itself as its latest context epoch
-(`epoch_unverified`); Koinon's status line: the `[ui.status_line]` `type` and `command` of the
+(`pane_unproven` or `tmux_unavailable`). Before the reset it needs the session itself as its
+latest context epoch (`epoch_unverified`). Every probe also needs Koinon's status line and the
+effective pickup entry. The `[ui.status_line]` `type` and `command` of the
 host's Grok `config.toml` (in the host's `$GROK_HOME`, else `~/.grok`) must equal the enabled
 wrapper that `grok-statusline.json` records and run `hook grok-status` (`statusline_unverified`,
-with the setup step); and the effective pickup entry. Grok lists skills from several roots and
+with the setup step). Grok lists skills from several roots and
 keeps one per name: the session directory's `.agents/skills` copy wins over every user copy, and
 among the user skills `~/.grok/skills` (the Grok home's) wins over `~/.agents/skills`, which wins
 over `~/.claude/skills`. The effective entry is the first of these that exists. It must be the binary's skill byte for byte (`pickup_entry_missing`,
