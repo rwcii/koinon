@@ -10,9 +10,11 @@ plan proposals, as recorded in PDR 006; they are not a new maintainer quotation.
 ## Completion evidence
 
 The issue is complete when the three implementation chunks are merged and the following
-matrix has evidence. A family/platform is called available only after its native rows pass;
-the CLI version of the run is recorded, and a later version is not refused (PDR 006,
-Decision 5). An unavailable family keeps monitoring and ordinary Koinon tools; it shows the
+matrix has evidence. The sprint used passing native rows to mark a family and platform
+available. The 2026-12-28 decision in PDR 006 Decision 5 admits macOS for Antigravity,
+Grok, OpenCode and DeepSeek with their existing per-step checks. The native rows below
+record the evidence available at the time. A native run records the CLI version tested.
+Later versions are allowed. An unavailable family keeps monitoring and ordinary Koinon tools and shows the
 specific missing interface or proof. An unsupported source never reports zero context.
 
 | Check | Observable result | Required evidence |

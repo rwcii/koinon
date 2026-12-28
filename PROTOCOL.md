@@ -712,8 +712,8 @@ admits a cycle when the family has a registered cycle adapter, the session still
 and tmux pane that its Enable pinned, it has no unfinished cycle (nor has its host), and fewer
 than 16 cycles are unfinished. Chunk 03 registers the Claude Code adapter, chunk 04 the Codex
 adapter, #512 the agy adapter, #513 the OpenCode adapter, #514 the DeepSeek adapter and #515
-the Grok adapter, so every family has one; each adapter's probe limits it to the platforms
-where its native checks passed and checks no version (PDR 006, Decision 5). Admission is one ordinary transaction: the
+the Grok adapter. Each adapter's probe admits Linux and macOS and accepts any version of its
+CLI (PDR 006, Decision 5). Admission is one ordinary transaction: the
 cycle row, its first event `requested admitted`, an audit record and the typed request in the
 session's own inbox. The request's sender is the reserved system identity `overwatch`
 (`sender_family` and `sender_id` `overwatch`, `sender_name` `overwatch`), with `system_kind`
@@ -1122,11 +1122,11 @@ every other member of that group is an ancestor of the host or a descendant that
 cycle's fence. Typed text that is not submitted is cleared with `C-u`, only while a fresh read
 shows exactly that text.
 
-Probe needs Linux (`platform_unverified` elsewhere: macOS has no native evidence yet); the
-host's `HOME` (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`);
-before the clear, the
-session's own conversation as its latest context epoch (`epoch_unverified`); Koinon's status
-line (`statusline_unverified`, with the setup step); and the effective pickup entry. The
+Probe needs Linux or macOS (`platform_unverified` elsewhere), the host's `HOME`
+(`native_registry_unavailable`), and the pane (`pane_unproven` or `tmux_unavailable`). Before
+the clear it needs the session's own conversation as its latest context epoch (`epoch_unverified`).
+Every probe also needs Koinon's status line (`statusline_unverified`, with the setup step) and
+the effective pickup entry. The
 `statusLine` entry of the host's `~/.gemini/antigravity-cli/settings.json` must match the enabled
 entry that `agy-statusline.json` records and run `hook agy-status`. The check treats an absent
 `enabled` field as equivalent to `enabled: true` and requires all other fields to match.
@@ -1217,12 +1217,14 @@ leaves the pinned foreground and screen checks in effect (#1117).
 Typed text that is not submitted is cleared with `C-u`, which clears the whole input box, only
 while a fresh read shows exactly that text.
 
-Probe needs Linux (`platform_unverified` elsewhere); the host's `HOME`, and its environment read
-for `GROK_HOME` (`native_registry_unavailable`: a failed read is not an unset variable); the pane (`pane_unproven`, or `tmux_unavailable`); before the reset, the session itself as its latest context epoch
-(`epoch_unverified`); Koinon's status line: the `[ui.status_line]` `type` and `command` of the
+Probe needs Linux or macOS (`platform_unverified` elsewhere), the host's `HOME`, a readable
+`GROK_HOME` environment (`native_registry_unavailable` if the read fails), and the pane
+(`pane_unproven` or `tmux_unavailable`). Before the reset it needs the session itself as its
+latest context epoch (`epoch_unverified`). Every probe also needs Koinon's status line and the
+effective pickup entry. The `[ui.status_line]` `type` and `command` of the
 host's Grok `config.toml` (in the host's `$GROK_HOME`, else `~/.grok`) must equal the enabled
 wrapper that `grok-statusline.json` records and run `hook grok-status` (`statusline_unverified`,
-with the setup step); and the effective pickup entry. Grok lists skills from several roots and
+with the setup step). Grok lists skills from several roots and
 keeps one per name: the session directory's `.agents/skills` copy wins over every user copy, and
 among the user skills `~/.grok/skills` (the Grok home's) wins over `~/.agents/skills`, which wins
 over `~/.claude/skills`. The effective entry is the first of these that exists. It must be the binary's skill byte for byte (`pickup_entry_missing`,
@@ -1333,7 +1335,7 @@ below. OpenCode's TUI has no `/clear` that the cycle can use and lists no skill 
 command (a typed `/koinon-pickup` shows `No matching items`), so the reset creates a new session
 and the pickup runs the skill command by API.
 
-Probe needs Linux (`platform_unverified` elsewhere); the session's launched server
+Probe needs Linux or macOS (`platform_unverified` elsewhere); the session's launched server
 (`native_registry_unavailable`); the pane (`pane_unproven`, or `tmux_unavailable`); the model
 that the pickup asks for
 (`model_unavailable`): the `providerID` and `modelID` of the requester's newest finished reply,
@@ -1459,7 +1461,7 @@ that the requester still holds the address (PDR 006, Decision 1). The cycle's
 request asks the session to run `koinon cycle-ready`, and the ready reply says that overwatch
 starts a new harness session once this one is idle.
 
-Probe needs Linux (`platform_unverified`), the session's harness target
+Probe needs Linux or macOS (`platform_unverified` elsewhere), the session's harness target
 (`harness_target_missing`, `harness_unreachable`), its `session/list` row with an absolute `cwd`
 (`harness_session_unknown`), and its model, `modelSelection.next` or else `lastUsed` from
 `session/projections`, equal in provider, model and reasoning effort to the harness default of
@@ -2148,9 +2150,9 @@ after that proof. Qualifying events are `clear_received`, `reset_verified` and a
 An unrelated transition such as a timeout does not advance that event's time. Newer proof
 or registration on another binding lifts the managed-clear fence (PDR 006, Decision 1).
 
-On Linux (checked against Antigravity CLI 1.5.22), Antigravity (#844) can take a session or
-participant notice in the tmux pane recorded by `koinon agy`. On other platforms the wake worker
-does not list Antigravity inboxes and leaves them to the Stop hook.
+On Linux and macOS, Antigravity (#844) can take a session or participant notice in the tmux pane
+recorded by `koinon agy` (PDR 006, Decision 5). Native wake evidence comes from Antigravity CLI
+1.5.22 on Linux. On other platforms the wake worker leaves Antigravity inboxes to the Stop hook.
 A fresh `waiting` activity observation defers with `receiver_busy`. For each other state,
 including a fresh `busy` report, the daemon proves the pane's ancestry and captures its screen.
 An idle screen can establish readiness while the status line still reports `busy` (#919).

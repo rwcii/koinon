@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- On macOS, Antigravity, Grok, OpenCode and DeepSeek can start managed context
+  handoffs, and Antigravity can receive verified tmux pane wakes. The adapters
+  still check each step before acting (PDR 006 Decision 5).
+
 ## [0.13.17] - 2026-12-27
 
 v0.13.17 keeps Grok and Claude Code sessions connected when their executable names change.
