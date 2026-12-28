@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## [0.13.17] - 2026-12-27
+
+v0.13.17 keeps Grok and Claude Code sessions connected when their executable names change.
+
 - Grok and Claude Code MCP sessions keep their identity when agent executables are
   renamed. Grok's unified process lookup and cycle foreground checks use native session
   evidence. The shared Grok and Cursor binary uses native process evidence to identify
