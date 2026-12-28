@@ -150,7 +150,8 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    - For a Grok auto-review dialog that still offers a one-time decision for that action, use
      the visible one-time approval option when step 2 confirms the action is approved. Read the
      option from the pane because the numbering can vary (PDR 002, Decision 5, #954 and #1045).
-     Follow step 5 if the tool or an approval check has already refused the action.
+     When a tool or approval check refuses an approved action, use the blocker-card procedure
+     under Review before you relay (PDR 005, Decision 5).
 4. When the request is outside the member's approved work, actively reject the prompt in the
    pane so the blocking modal does not freeze the member's pane or block Koinon wakes. Use the
    same pre-key pane check as item 3: directly before the key, capture the pane again and match

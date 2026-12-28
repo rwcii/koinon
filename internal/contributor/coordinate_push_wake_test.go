@@ -26,6 +26,8 @@ func TestCoordinatePushWakeAndRole(t *testing.T) {
 		"At a wait, check the blocking fact in that turn or ask the seat that owns it.",
 		"PR subscriptions for later changes. The pair and the review bot own their reviews.",
 		"#853",
+		"the visible one-time approval option when step 2 confirms the action is approved",
+		"When a tool or approval check refuses an approved action, use the blocker-card procedure",
 		"actively reject the prompt in the",
 		"immediate-select reject digit",
 		"read the highlighted",

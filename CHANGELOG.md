@@ -5,9 +5,9 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- The agent guide and shared skills distinguish a pending Grok one-time permission prompt
-  from a refused action. The coordination skill checks existing approval before answering
-  the prompt (#1128, PDR 005 Decision 5).
+- The agent guide, primer, and shared skills no longer classify family auto-review as a
+  refusal. The coordination skill explains how to verify existing approval before answering
+  a pending Grok one-time permission prompt (#1128, PDR 005 Decision 5).
 
 ## [0.13.17] - 2026-12-27
 
