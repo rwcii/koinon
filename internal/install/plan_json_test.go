@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -175,6 +177,43 @@ func TestPlanSurveyOptOutNeeded(t *testing.T) {
 	}
 }
 
+func TestPlanQuestionHookWithDeclinedStatusLine(t *testing.T) {
+	for _, family := range []string{"claude", "agy", "grok"} {
+		t.Run(family, func(t *testing.T) {
+			e := planEnv(t, "systemd")
+			e.o.Inspect = func(_ context.Context, o setup.Options) setup.Inspection {
+				in := setup.Inspection{Family: o.Family}
+				if o.Family == family {
+					in.CLI, in.Configured = "/usr/bin/"+family, true
+					in.StatusLine = setup.StatusLineDeclined
+					in.QuestionHookNeeded = true
+					if family != "grok" {
+						in.Survey = setup.SurveyOptOutNeeded
+					}
+				}
+				return in
+			}
+			want := []PlanReason{{Code: "question_hook_needed", Family: family}}
+			if family != "grok" {
+				want = append(want, PlanReason{Code: "survey_opt_out_needed", Family: family})
+			}
+			got := planDetail(t, e)
+			if len(got.Steps) != 1 || got.Steps[0].Command != e.o.Source+" install" ||
+				!reflect.DeepEqual(got.Steps[0].Reasons, want) {
+				t.Fatalf("steps = %+v, want install with reasons %+v", got.Steps, want)
+			}
+			e.o.Tell = io.Discard
+			e.o.Ask = func(question string) (bool, error) {
+				t.Fatalf("offered setup for declined status line: %s", question)
+				return false, nil
+			}
+			if agents, err := reviewFamilies(context.Background(), &e.o, &Report{Binary: Binary(e.o.Prefix)}); err != nil || len(agents) != 0 {
+				t.Fatalf("interactive install selected %q: %v", agents, err)
+			}
+		})
+	}
+}
+
 // A Homebrew copy that is not the link to the formula's opt path, and an older macOS system
 // copy, name their reasons.
 func TestPlanReasonsBinaries(t *testing.T) {
@@ -319,5 +358,118 @@ func TestPlanReportsUnreadablePermissionRulesSeparately(t *testing.T) {
 	data, err := json.Marshal(result)
 	if err != nil || strings.Contains(string(data), `"permissions_missing"`) || !strings.Contains(string(data), `"permission_notes"`) {
 		t.Fatalf("json: %s %v", data, err)
+	}
+}
+
+func TestPlanUpdatesQuestionHooksFromOlderSetup(t *testing.T) {
+	for _, family := range []string{"claude", "codex", "grok", "agy"} {
+		t.Run(family, func(t *testing.T) {
+			e := planEnv(t, "systemd")
+			binary := Binary(e.o.Prefix)
+			config := t.TempDir()
+			e.o.ClaudeConfig = filepath.Join(config, "claude")
+			e.o.AgyRoot = filepath.Join(config, "agy", "config")
+			e.o.GrokHome = filepath.Join(config, "grok")
+			t.Setenv("CODEX_HOME", filepath.Join(config, "codex"))
+			for _, dir := range []string{e.o.AgyRoot, e.o.GrokHome} {
+				if err := os.MkdirAll(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := installPickupSkills(e.o, &Report{}); err != nil {
+				t.Fatal(err)
+			}
+
+			var path, old, listing, matcher string
+			switch family {
+			case "claude":
+				matcher = "AskUserQuestion"
+				path = filepath.Join(e.o.ClaudeConfig, "settings.json")
+				old = `{"env":{"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":"1"},"hooks":{"Notification":[]}}`
+				listing = "koinon:\nCommand: " + binary + "\nArgs: mcp"
+			case "codex":
+				matcher = "^(request_user_input|request_user_input_async)$"
+				path = filepath.Join(config, "codex", "hooks.json")
+				old = `{"hooks":{"SessionStart":[]}}`
+				listing = `{"name":"koinon","enabled":true,"transport":{"type":"stdio","command":` + strconv.Quote(binary) + `,"args":["mcp"]}}`
+			case "grok":
+				matcher = "ask_user_question"
+				path = filepath.Join(e.o.GrokHome, "hooks", "koinon.json")
+				old = "{}"
+				listing = `[{"name":"koinon","enabled":true,"scope":"user","command":` + strconv.Quote(binary) + `,"args":["mcp"]}]`
+			case "agy":
+				matcher = "ask_question"
+				path = filepath.Join(e.o.AgyRoot, "hooks.json")
+				old = `{"koinon":{"Stop":[{"type":"command","command":"previous stop hook","timeout":10}]}}`
+				listing = "koinon stdio enabled " + binary + " mcp"
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cli := filepath.Join(config, family+"-fixture")
+			if err := os.WriteFile(cli, []byte("#!/bin/sh\nprintf '%s\\n' "+setup.ShellWord(listing)+"\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			e.o.Inspect = func(ctx context.Context, o setup.Options) setup.Inspection {
+				if o.Family != family {
+					return setup.Inspection{Family: o.Family}
+				}
+				o.CLI = cli
+				in := setup.Inspect(ctx, o)
+				if !in.Configured || in.Error != "" {
+					t.Fatalf("native MCP fixture was not recognized: %+v", in)
+				}
+				in.StatusLine, in.StatusLineError, in.Survey, in.SurveyError = setup.StatusLineCurrent, "", "", ""
+				return in
+			}
+			want := []string{e.o.Source + " setup " + family + " --binary " + binary + " | question_hook_needed " + family}
+			checkPlan := func(want []string, content string) {
+				t.Helper()
+				if got := codes(planDetail(t, e)); !reflect.DeepEqual(got, want) {
+					t.Fatalf("plan = %q, want %q", got, want)
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != content {
+					t.Fatalf("inspection changed hook settings: %q, %v", got, err)
+				}
+			}
+			checkPlan(want, old)
+
+			e.o.Tell = io.Discard
+			e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts { return setup.AgyCheckFacts{} }
+			e.o.Ask = func(question string) (bool, error) {
+				if want := "Run Koinon setup for " + family + " to update the question hook?"; question != want {
+					t.Errorf("offer = %q, want %q", question, want)
+				}
+				return true, nil
+			}
+			if agents, err := reviewFamilies(context.Background(), &e.o, &Report{Binary: binary}); err != nil || !reflect.DeepEqual(agents, []string{family}) {
+				t.Fatalf("interactive install selected %q: %v", agents, err)
+			}
+
+			for _, target := range []string{filepath.Join(config, "earlier", "koinon"), binary} {
+				word := setup.ShellWord(target)
+				if word == target {
+					word = "'" + target + "'"
+				}
+				command := strconv.Quote(word + " hook " + family + "-ask")
+				group := `{"matcher":` + strconv.Quote(matcher) + `,"hooks":[{"type":"command","command":` + command + `,"timeout":10}]}`
+				container := "hooks"
+				if family == "agy" {
+					container = "koinon"
+				}
+				settings := `{"` + container + `":{"PreToolUse":[` + group + `]}}`
+				if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if target == binary {
+					checkPlan(nil, settings)
+				} else {
+					checkPlan(want, settings)
+				}
+			}
+		})
 	}
 }

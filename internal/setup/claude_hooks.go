@@ -24,7 +24,7 @@ func claudeHook(o Options, report *Report) error {
 	}
 	path := filepath.Join(root, "settings.json")
 	want := claudeNotificationHookGroup(o.Binary)
-	changed, err := editEventHooks(path, "Notification", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+	changed, err := editEventHooks(path, "hooks", "Notification", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
 		result, at, current := []json.RawMessage{}, -1, 0
 		for _, g := range groups {
 			if !koinonHookGroup(g, claudeNotificationHookCommand) {
@@ -63,7 +63,7 @@ func removeClaudeHook(o Options, report *Report) error {
 	}
 	path := filepath.Join(root, "settings.json")
 	want := claudeNotificationHookGroup(o.Binary)
-	changed, err := editEventHooks(path, "Notification", false, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+	changed, err := editEventHooks(path, "hooks", "Notification", false, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
 		result := []json.RawMessage{}
 		for _, g := range groups {
 			if !sameJSON(g, want) {

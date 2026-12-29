@@ -517,17 +517,24 @@ func matches(family, output, binary string, enabled bool) bool {
 	return false
 }
 
-func agyHook(o Options, report *Report) error {
+func agyHooksFile(o Options) (string, error) {
 	root := o.AgyRoot
 	if root == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return err
+			return "", err
 		}
 		root = filepath.Join(home, ".gemini", "config")
 	}
+	return filepath.Join(root, "hooks.json"), nil
+}
+
+func agyHook(o Options, report *Report) error {
+	path, err := agyHooksFile(o)
+	if err != nil {
+		return err
+	}
 	entry := agyHookEntry(o.Binary)
-	path := filepath.Join(root, "hooks.json")
 	changed, err := mergeKey(path, serverName, entry)
 	if err != nil {
 		return fmt.Errorf("agy hooks: %w", err)

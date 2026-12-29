@@ -761,6 +761,9 @@ type Inspection struct {
 	// (#631). It is empty when the state is not known; StatusLineError then says why.
 	StatusLine      string `json:"status_line,omitempty"`
 	StatusLineError string `json:"status_line_error,omitempty"`
+	// QuestionHookNeeded means setup would add or update the family's PreToolUse group.
+	QuestionHookNeeded bool   `json:"question_hook_needed,omitempty"`
+	QuestionHookError  string `json:"question_hook_error,omitempty"`
 	// Error is set when the CLI's own read failed, so Configured is not known (#551).
 	Error string `json:"error,omitempty"`
 	// Survey is the feedback survey opt-out state for a configured family.
@@ -810,6 +813,13 @@ func Inspect(ctx context.Context, o Options) Inspection {
 	}
 	if result, err := Permissions(o, false); err == nil {
 		in.Permissions = &result
+	}
+	if in.Configured {
+		if needed, err := questionHookNeeded(o); err != nil {
+			in.QuestionHookError = err.Error()
+		} else {
+			in.QuestionHookNeeded = needed
+		}
 	}
 	if in.Configured && statusLineFamilies[o.Family] {
 		if state, err := StatusLineState(o); err != nil {

@@ -88,6 +88,8 @@ type Options struct {
 	// CompleteStatusLine sets up the status line of a family that an earlier setup configured,
 	// when it is missing or out of date and the person has not removed or edited it (#631).
 	CompleteStatusLine func(context.Context, setup.Options) (setup.Report, bool, error)
+	// CompleteQuestionHook repairs a configured family's hook when full setup would restore its declined status line.
+	CompleteQuestionHook func(context.Context, setup.Options) (setup.Report, bool, error)
 	// CompleteSurveyOptOut completes the feedback survey opt-out of a configured family.
 	CompleteSurveyOptOut func(context.Context, setup.Options) (setup.Report, bool, error)
 	Remove               func(context.Context, setup.Options) (setup.Report, error)
@@ -256,6 +258,9 @@ func (o *Options) defaults() error {
 	}
 	if o.CompleteStatusLine == nil {
 		o.CompleteStatusLine = setup.CompleteStatusLine
+	}
+	if o.CompleteQuestionHook == nil {
+		o.CompleteQuestionHook = setup.CompleteQuestionHook
 	}
 	if o.CompleteSurveyOptOut == nil {
 		o.CompleteSurveyOptOut = setup.CompleteSurveyOptOut
@@ -878,13 +883,21 @@ func Install(ctx context.Context, o Options) (Report, error) {
 		if slices.Contains(agents, family) {
 			continue
 		}
-		report, ran, err := o.CompleteStatusLine(ctx, setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir,
-			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot, GrokHome: o.GrokHome})
+		so := setup.Options{Family: family, Binary: r.Binary, StateDir: o.StateDir,
+			ClaudeConfig: o.ClaudeConfig, AgyRoot: o.AgyRoot, GrokHome: o.GrokHome}
+		report, ran, err := o.CompleteStatusLine(ctx, so)
 		if err != nil {
 			report.OK, report.Note = false, err.Error()
 			r.Agents = append(r.Agents, report)
 		} else if ran {
 			r.Agents = append(r.Agents, report)
+		}
+		hookReport, hookRan, hookErr := o.CompleteQuestionHook(ctx, so)
+		if hookErr != nil {
+			hookReport.OK, hookReport.Note = false, "question hook not completed: "+hookErr.Error()
+			r.Agents = append(r.Agents, hookReport)
+		} else if hookRan {
+			r.Agents = append(r.Agents, hookReport)
 		}
 		if family == "grok" {
 			continue
@@ -1397,7 +1410,7 @@ func unlink(binary, dir, marker string) (string, string, error) {
 var setupFamilies = []string{"claude", "codex", "agy", "opencode", "grok"}
 
 // reviewFamilies returns the families to set up: the --agent families and, at a terminal,
-// each installed family that is not configured and that the person accepts (#449).
+// each installed family that needs setup or a question hook update and that the person accepts.
 func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error) {
 	agents := slices.Clone(o.Agents)
 	read := o.ReadAgyCheckFacts
@@ -1443,6 +1456,11 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 		case in.CLI != "":
 			state = "not set up (" + in.CLI + ")"
 		}
+		if in.QuestionHookNeeded {
+			state += "; question hook needs an update"
+		} else if in.QuestionHookError != "" {
+			state += "; question hook not read (" + in.QuestionHookError + ")"
+		}
 		if p := in.Permissions; p != nil {
 			state += "; permission rules " + p.Outcome
 			if p.Reason != "" {
@@ -1452,10 +1470,15 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 		fmt.Fprintf(o.Tell, "  %-9s %s\n", family, state)
 	}
 	for _, in := range r.Review {
-		if in.CLI == "" || in.Configured || slices.Contains(agents, in.Family) {
+		needsSetup := !in.Configured || in.QuestionHookNeeded && in.StatusLine != setup.StatusLineDeclined
+		if in.CLI == "" || !needsSetup || slices.Contains(agents, in.Family) {
 			continue
 		}
-		yes, err := o.Ask("Set up Koinon for " + in.Family + "?")
+		question := "Set up Koinon for " + in.Family + "?"
+		if in.Configured {
+			question = "Run Koinon setup for " + in.Family + " to update the question hook?"
+		}
+		yes, err := o.Ask(question)
 		if err != nil {
 			return agents, err
 		}

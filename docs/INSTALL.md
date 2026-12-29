@@ -272,8 +272,14 @@ Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
 `pickup_skill`, `skill` or `opencode_command`, `family`, `path` and `result` `created` or
-`replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed` or
-`survey_opt_out_needed` (with `family`). As in the text form, an install or upgrade step for
+`replaced`), `maintainer_secret_unset`, `agent_not_set_up`, `status_line_needed`,
+`question_hook_needed` or `survey_opt_out_needed` (with `family`). For a missing or outdated
+question hook in a configured Claude, Codex, Grok or Antigravity family, the plan lists
+`koinon setup FAMILY --binary BINARY`, or `koinon install` when the status line was declined.
+Interactive install offers setup for the configured family with a missing or outdated hook.
+When the status line was declined, install updates the question hook directly and preserves
+that choice. An unreadable question hook stops the plan with `agent_unreadable`.
+As in the text form, an install or upgrade step for
 daemon/binary/skill checks comes alone, so the reasons are those of the checks that the plan
 reached; a `koinon install` step for `survey_opt_out_needed` on a declined status line
 can appear alongside secret or other setup steps. In the text form, `permissions_missing`,

@@ -1,9 +1,12 @@
 package setup
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -64,10 +67,108 @@ func (h askHook) koinon(group json.RawMessage) bool {
 	return filepath.IsAbs(path) && sameJSON(group, h.group(path))
 }
 
+func (h askHook) container() string {
+	if h.family == "agy" {
+		return serverName
+	}
+	return "hooks"
+}
+
+func questionHookSettings(o Options) (askHook, string, error) {
+	switch o.Family {
+	case "claude":
+		return claudeAsk, claudeSettingsPath(o.ClaudeConfig), nil
+	case "codex":
+		root, err := codexHome(o)
+		return codexAsk, filepath.Join(root, "hooks.json"), err
+	case "grok":
+		return grokAsk, grokHooksFile(o), nil
+	case "agy":
+		path, err := agyHooksFile(o)
+		return agyAsk, path, err
+	default:
+		return askHook{}, "", nil
+	}
+}
+
+// CompleteQuestionHook repairs a configured family's question hook when its status
+// line was declined and full setup would enable it again.
+func CompleteQuestionHook(ctx context.Context, o Options) (Report, bool, error) {
+	report := Report{OK: true, Family: o.Family}
+	line, supported := familyStatusLine(o, o.StateDir, true)
+	if !supported || !filepath.IsAbs(o.Binary) || o.StateDir == "" {
+		return report, false, nil
+	}
+	cli := o.CLI
+	if cli == "" {
+		cli, _ = exec.LookPath(o.Family)
+	}
+	if !filepath.IsAbs(cli) {
+		return report, false, nil
+	}
+	record, err := line.load()
+	if err != nil || record.State != "declined" {
+		return report, false, err
+	}
+	if configured, err := serverConfigured(ctx, o, cli); err != nil || !configured {
+		return report, false, err
+	}
+	report.CLI = cli
+	hook, path, err := questionHookSettings(o)
+	if err == nil {
+		err = hook.install(o.Binary, path, o.Family, &report)
+	}
+	return report, len(report.Changed) != 0, err
+}
+
+// questionHookNeeded checks for the same single managed group that setup writes.
+func questionHookNeeded(o Options) (bool, error) {
+	h, path, err := questionHookSettings(o)
+	if err != nil || path == "" {
+		return false, err
+	}
+	container := h.container()
+	settings := statusLine{settings: path, label: "question hook settings"}
+	raw, err := settings.readRaw()
+	if err != nil || raw == nil {
+		return err == nil, err
+	}
+	members, ok := decodeMembers(raw)
+	if !ok {
+		return false, errors.New("question hook settings are not a plain JSON object")
+	}
+	entry, _, found := memberValue(members, container)
+	if !found {
+		return true, nil
+	}
+	events, ok := decodeMembers(entry)
+	if !ok {
+		return false, fmt.Errorf("%q in question hook settings is not an object", container)
+	}
+	preTool, _, found := memberValue(events, "PreToolUse")
+	if !found {
+		return true, nil
+	}
+	var groups []json.RawMessage
+	if err := json.Unmarshal(preTool, &groups); err != nil {
+		return false, errors.New("PreToolUse in question hook settings is not a list")
+	}
+	want, managed, current := h.group(o.Binary), 0, 0
+	for _, group := range groups {
+		if h.koinon(group) {
+			managed++
+			if sameJSON(group, want) {
+				current++
+			}
+		}
+	}
+	return managed != 1 || current != 1, nil
+}
+
 // install keeps one PreToolUse group of this hook, for binary, in the settings file at path.
 func (h askHook) install(binary, path, label string, report *Report) error {
 	want := h.group(binary)
-	changed, err := editEventHooks(path, "PreToolUse", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+	changed, err := editEventHooks(path, h.container(), "PreToolUse", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
 		result, at, current := []json.RawMessage{}, -1, 0
 		for _, g := range groups {
 			if !h.koinon(g) {
@@ -102,7 +203,7 @@ func (h askHook) install(binary, path, label string, report *Report) error {
 // remove deletes this binary's PreToolUse group and keeps every other group.
 func (h askHook) remove(binary, path, label string, report *Report) error {
 	want := h.group(binary)
-	changed, err := editEventHooks(path, "PreToolUse", false, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+	changed, err := editEventHooks(path, h.container(), "PreToolUse", false, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
 		result := []json.RawMessage{}
 		for _, g := range groups {
 			if !sameJSON(g, want) {

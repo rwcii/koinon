@@ -2,7 +2,10 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -52,6 +55,59 @@ func TestInstallCompletesStatusLines(t *testing.T) {
 	}
 	if grok == nil || grok.OK || !strings.Contains(grok.Note, "settings_invalid") {
 		t.Fatalf("grok report %+v", grok)
+	}
+}
+
+func TestInstallRepairsQuestionHookWithDeclinedStatusLine(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, "systemd")
+	e.o.CompleteStatusLine = nil
+	e.o.CompleteQuestionHook = nil
+	binary := Binary(e.o.Prefix)
+	cliDir := t.TempDir()
+	t.Setenv("PATH", cliDir)
+	listing := "koinon:\nCommand: " + binary + "\nArgs: mcp"
+	cli := "#!/bin/sh\nprintf '%s\\n' " + setup.ShellWord(listing) + "\n"
+	if err := os.WriteFile(filepath.Join(cliDir, "claude"), []byte(cli), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.o.ClaudeConfig, 0700); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(e.o.ClaudeConfig, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"theme":"dark","hooks":{"Notification":[]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setup.ClaudeStatusLine(binary, e.o.StateDir, e.o.ClaudeConfig, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setup.ClaudeStatusLine(binary, e.o.StateDir, e.o.ClaudeConfig, true); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := Install(ctx, e.o)
+	if err != nil || !report.OK || len(e.setups) != 0 {
+		t.Fatalf("install %+v, setup calls %q: %v", report, e.setups, err)
+	}
+	inspection := setup.Inspect(ctx, setup.Options{
+		Family: "claude", Binary: binary, StateDir: e.o.StateDir, ClaudeConfig: e.o.ClaudeConfig,
+	})
+	if !inspection.Configured || inspection.QuestionHookNeeded || inspection.QuestionHookError != "" ||
+		inspection.StatusLine != setup.StatusLineDeclined || inspection.StatusLineError != "" {
+		t.Fatalf("inspection after install: %+v", inspection)
+	}
+	data, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Theme      string                     `json:"theme"`
+		StatusLine json.RawMessage            `json:"statusLine"`
+		Hooks      map[string]json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil || config.Theme != "dark" ||
+		config.StatusLine != nil || string(config.Hooks["Notification"]) != "[]" {
+		t.Fatalf("install changed unrelated settings: %s, %v", data, err)
 	}
 }
 

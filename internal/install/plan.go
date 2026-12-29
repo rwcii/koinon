@@ -70,7 +70,7 @@ type PlanStep struct {
 // PlanReason is one cause of a step. Code is python_install, not_installed, binary_differs,
 // homebrew_link_differs, no_current_daemon, entry_needs_install (with Kind pickup_skill,
 // skill or opencode_command, Family, Path and Result created or replaced),
-// maintainer_secret_unset, agent_not_set_up, status_line_needed or survey_opt_out_needed
+// maintainer_secret_unset, agent_not_set_up, status_line_needed, question_hook_needed or survey_opt_out_needed
 // (with Family).
 type PlanReason struct {
 	Code   string `json:"code"`
@@ -219,23 +219,31 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 		case in.StatusLineError != "":
 			// A status line whose state is not known is an unfinished check, never current (#631).
 			return nil, fmt.Errorf("agent_unreadable: %s status line: %s", family, in.StatusLineError)
-		case in.CLI != "" && !in.Configured, in.Configured && in.StatusLine == setup.StatusLineNeeded:
-			// Setup configures the running binary unless --binary names the installed one. A
-			// configured family whose status line is missing or out of date gets it there (#631).
-			code := "agent_not_set_up"
-			if in.Configured {
-				code = "status_line_needed"
+		case in.QuestionHookError != "":
+			return nil, fmt.Errorf("agent_unreadable: %s question hook: %s", family, in.QuestionHookError)
+		case in.Configured && in.StatusLine == setup.StatusLineDeclined:
+			if in.QuestionHookNeeded {
+				steps = appendInstallReason(steps, install, PlanReason{Code: "question_hook_needed", Family: family})
 			}
-			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
-				[]PlanReason{{Code: code, Family: family}}})
-		case in.Configured && in.Survey == setup.SurveyOptOutNeeded && !(family == "agy" && in.StatusLine == setup.StatusLineSkipped):
-			if in.StatusLine == setup.StatusLineDeclined {
-				// Use install so a declined status line stays declined.
+			if in.Survey == setup.SurveyOptOutNeeded {
 				steps = appendInstallReason(steps, install, PlanReason{Code: "survey_opt_out_needed", Family: family})
-			} else {
-				steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
-					[]PlanReason{{Code: "survey_opt_out_needed", Family: family}}})
 			}
+		case in.CLI != "" && !in.Configured, in.Configured && (in.StatusLine == setup.StatusLineNeeded || in.QuestionHookNeeded):
+			// Setup configures the running binary unless --binary names the installed one.
+			var reasons []PlanReason
+			if !in.Configured {
+				reasons = append(reasons, PlanReason{Code: "agent_not_set_up", Family: family})
+			}
+			if in.StatusLine == setup.StatusLineNeeded {
+				reasons = append(reasons, PlanReason{Code: "status_line_needed", Family: family})
+			}
+			if in.QuestionHookNeeded {
+				reasons = append(reasons, PlanReason{Code: "question_hook_needed", Family: family})
+			}
+			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state, reasons})
+		case in.Configured && in.Survey == setup.SurveyOptOutNeeded && !(family == "agy" && in.StatusLine == setup.StatusLineSkipped):
+			steps = append(steps, PlanStep{b + " setup " + family + " --binary " + setup.ShellWord(binary) + state,
+				[]PlanReason{{Code: "survey_opt_out_needed", Family: family}}})
 		}
 	}
 	return steps, nil

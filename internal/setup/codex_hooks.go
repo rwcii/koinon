@@ -76,10 +76,10 @@ func koinonGroup(group json.RawMessage) bool {
 	return koinonHookGroup(group, codexHookCommand)
 }
 
-// editEventHooks rewrites the named event groups under "hooks" in a JSON config file with
+// editEventHooks rewrites the named event groups under container in a JSON config file with
 // edit, and keeps every other member in order. An absent file counts as empty when create is
 // set; a file that is not plain JSON in the expected hooks format is refused, never rewritten.
-func editEventHooks(path, event string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
+func editEventHooks(path, container, event string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
 	settings := statusLine{settings: path, label: event + " hook settings"}
 	original, err := settings.readRaw()
 	if err != nil {
@@ -96,13 +96,13 @@ func editEventHooks(path, event string, create bool, edit func([]json.RawMessage
 	if !ok {
 		return false, errors.New("not a plain JSON object; left unchanged")
 	}
-	hooksAt, events := -1, []member{}
+	containerAt, events := -1, []member{}
 	for i, m := range top {
-		if m.key == "hooks" {
+		if m.key == container {
 			if events, ok = decodeMembers(m.value); !ok {
-				return false, errors.New(`"hooks" is not an object; left unchanged`)
+				return false, fmt.Errorf("%q is not an object; left unchanged", container)
 			}
-			hooksAt = i
+			containerAt = i
 		}
 	}
 	eventAt, groups := -1, []json.RawMessage{}
@@ -127,12 +127,12 @@ func editEventHooks(path, event string, create bool, edit func([]json.RawMessage
 		events = append(events, member{event, mustJSON(groups)})
 	}
 	switch {
-	case len(events) == 0 && hooksAt >= 0:
-		top = append(top[:hooksAt:hooksAt], top[hooksAt+1:]...)
-	case hooksAt >= 0:
-		top[hooksAt].value = encodeMembers(events, "  ")
+	case len(events) == 0 && containerAt >= 0:
+		top = append(top[:containerAt:containerAt], top[containerAt+1:]...)
+	case containerAt >= 0:
+		top[containerAt].value = encodeMembers(events, "  ")
 	default:
-		top = append(top, member{"hooks", encodeMembers(events, "  ")})
+		top = append(top, member{container, encodeMembers(events, "  ")})
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return false, err
@@ -145,7 +145,7 @@ func editEventHooks(path, event string, create bool, edit func([]json.RawMessage
 
 // editCodexHooks rewrites the SessionStart groups of a Codex hooks file with edit.
 func editCodexHooks(path string, create bool, edit func([]json.RawMessage) ([]json.RawMessage, bool)) (bool, error) {
-	return editEventHooks(path, "SessionStart", create, edit)
+	return editEventHooks(path, "hooks", "SessionStart", create, edit)
 }
 
 func codexHook(o Options, report *Report) error {

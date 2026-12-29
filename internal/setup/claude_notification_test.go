@@ -192,7 +192,7 @@ func TestClaudeNotificationHookGuardedSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		const concurrent = `{"userSetting":true}`
-		changed, err := editEventHooks(path, "Notification", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+		changed, err := editEventHooks(path, "hooks", "Notification", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
 			if err := os.WriteFile(path, []byte(concurrent), 0600); err != nil {
 				t.Fatal(err)
 			}
