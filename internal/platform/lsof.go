@@ -40,17 +40,8 @@ func lsofKeptStderr(stderr []byte, target string) string {
 		end--
 	}
 	var kept []string
-	sawBlank := false
 	skipContinuation := false
 	for _, line := range lines[:end] {
-		if line == "" {
-			if skipContinuation {
-				skipContinuation = false
-				sawBlank = true
-				kept = append(kept, "")
-			}
-			continue
-		}
 		if lsofIgnorableWarning(line, target) {
 			skipContinuation = true
 			continue
@@ -62,7 +53,7 @@ func lsofKeptStderr(stderr []byte, target string) string {
 		kept = append(kept, line)
 	}
 	text := strings.Join(kept, "\n")
-	if text == "" && sawBlank {
+	if text == "" && len(kept) > 0 {
 		return "\n"
 	}
 	return text
