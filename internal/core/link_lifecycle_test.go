@@ -438,17 +438,21 @@ func TestLinkSetupSamePortConflictKeepsName(t *testing.T) {
 	parallelTest(t)
 	n := &linkNet{}
 	a := newLinkHost(t, n, "alpha", "100.64.0.1")
+	saved := a.state(t)
+
+	a.d.remote.mu.Lock()
+	defer a.d.remote.mu.Unlock()
+	port := strconv.Itoa(saved.Port)
 	a.fake.mu.Lock()
-	owned := a.fake.config.TCP["47672"]
-	a.fake.config.TCP["47672"] = remote.TCPConfig{TCPForward: "127.0.0.1:9999"}
+	owned := a.fake.config.TCP[port]
+	a.fake.config.TCP[port] = remote.TCPConfig{TCPForward: "127.0.0.1:9999"}
 	a.fake.mu.Unlock()
-	// The daemon's close removes its own mapping; give it back for the cleanup.
-	t.Cleanup(func() {
+	defer func() {
 		a.fake.mu.Lock()
-		a.fake.config.TCP["47672"] = owned
+		a.fake.config.TCP[port] = owned
 		a.fake.mu.Unlock()
-	})
-	err := a.d.linkSetup(context.Background(), "beta", 0)
+	}()
+	err := a.d.linkSetupLocked(context.Background(), "beta", saved.Port)
 	if errorCode(err) != "tailscale_serve_conflict" {
 		t.Fatalf("rename on a retargeted port: %v", err)
 	}
