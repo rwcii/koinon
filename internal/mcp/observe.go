@@ -154,7 +154,7 @@ func (s *server) report(ctx context.Context, o core.Observation) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if _, err := s.daemon(ctx, "/v1/sessions/observe", o); err != nil {
-		return // Advisory: a refused or lost report is sent again at the next change.
+		return
 	}
 	s.obs.mu.Lock()
 	defer s.obs.mu.Unlock()

@@ -522,8 +522,8 @@ func TestRoomPostRoutes(t *testing.T) {
 	}
 }
 
-// The dashboard post requires login, origin and CSRF; it stores maintainer origin, sets the
-// allowance, and the open room shows the transcript as inert text.
+// The dashboard post requires login, origin and CSRF. It records maintainer origin,
+// and the open room shows the transcript as inert text.
 func TestDashboardRoomPost(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)

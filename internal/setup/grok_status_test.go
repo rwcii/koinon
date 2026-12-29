@@ -180,8 +180,8 @@ func grokStatusOf(t *testing.T, path string) map[string]any {
 
 const grokWrapper = "'/opt/koinon' hook grok-status"
 
-// Setup owns only type and command in [ui.status_line]: every other byte stays, and removal
-// gives back the file as it was (#515).
+// Setup preserves the rest of the file when updating [ui.status_line]. Removal
+// restores the original file.
 func TestGrokStatusLineSetUpAndRemove(t *testing.T) {
 	g, _ := grokFixture(t)
 	original := `# Grok configuration
