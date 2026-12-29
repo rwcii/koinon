@@ -442,3 +442,48 @@ func TestDoctorStatusLineFindings(t *testing.T) {
 		}
 	})
 }
+
+func TestDoctorAntigravitySurveyRequiresSettingsDirectory(t *testing.T) {
+	orig := claudeVersionReader
+	t.Cleanup(func() { claudeVersionReader = orig })
+	claudeVersionReader = func(context.Context) string { return "" }
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	state := t.TempDir()
+	settingsDir := filepath.Join(home, ".gemini", "antigravity-cli")
+	for _, tc := range []struct {
+		name  string
+		setup func() error
+		want  string
+	}{
+		{"absent", func() error { return nil }, "no_opt_out"},
+		{"present", func() error { return os.MkdirAll(settingsDir, 0700) }, "opt_out_needed"},
+		{"set", func() error {
+			return os.WriteFile(filepath.Join(settingsDir, "settings.json"), []byte(`{"showFeedbackSurvey":false}`), 0600)
+		}, "opt_out_set"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.setup(); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			err := doctorCommand(context.Background(), []string{"--state-dir", state, "--address", "127.0.0.1:1", "--claude-config", home, "--json"}, &out)
+			if !errors.Is(err, errDoctorNotOK) {
+				t.Fatalf("doctor --json exit: %v", err)
+			}
+			var rep doctorReport
+			if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+				t.Fatal(err)
+			}
+			for _, finding := range rep.Surveys {
+				if finding.Family == "agy" {
+					if finding.State != tc.want {
+						t.Errorf("survey state = %q, want %q", finding.State, tc.want)
+					}
+					return
+				}
+			}
+			t.Fatal("doctor report is missing the Antigravity survey finding")
+		})
+	}
+}

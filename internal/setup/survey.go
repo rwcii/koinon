@@ -51,6 +51,11 @@ func surveyFinding(o Options) SurveyFinding {
 		finding.Detail = "opt-out setting: " + claudeSurveyEnv + `="1" in settings.json env`
 	case "agy":
 		finding.Path = agySettingsFile(o)
+		if _, err := os.Stat(filepath.Dir(finding.Path)); errors.Is(err, os.ErrNotExist) {
+			finding.Path = ""
+			finding.Detail = "Antigravity CLI settings directory is absent"
+			return finding
+		}
 		finding.Detail = "opt-out setting: " + agySurveyKey + "=false in settings.json"
 	case "grok":
 		finding.Detail = "no dedicated session-survey opt-out; [features] feedback gates manual /feedback and send_feedback"
