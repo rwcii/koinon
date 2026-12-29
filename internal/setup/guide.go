@@ -582,8 +582,8 @@ paths/connections and optional terminal operations.
 `,
 	"agy": `
 ## Antigravity
-Koinon knows this conversation by its conversation ID. On Linux, an idle session started
-with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
+Koinon knows this conversation by its conversation ID. On Linux or macOS, an idle session
+started with koinon agy in tmux can wake through its verified pane. The Stop hook offers notices
 at the turn boundary.
 Run koinon setup agy once to add the server, the Stop and question (PreToolUse) hooks, and the status line that reports
 this conversation's model and context use.
@@ -594,9 +594,9 @@ Start through koinon agy for participant features. A direct agy start registers 
 peer using its native conversation identity.
 Antigravity sub-agent conversations whose parent link is recorded in conversation_summaries.db
 register with subagent: true and do not hold a participant address.
-On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
-agy in tmux enters /clear and /koinon-pickup in this pane; the new conversation then takes the
-address at its first tool call if the requester held it. Otherwise the proven conversation
+On Linux or macOS, a managed context cycle (--section managed-cycle) for a session started with
+koinon agy in tmux enters /clear and /koinon-pickup in this pane. The new conversation takes
+the address at its first tool call if the requester held it. Otherwise the proven conversation
 and pane identify the successor that reports pickup.
 ### Recommended permissions
 Merge into ~/.gemini/antigravity-cli/settings.json (not the Stop-hook customization root):
@@ -663,10 +663,10 @@ subagent: true and do not hold a participant address.
 A session started through koinon opencode shows its model and context use in peer_status and
 on the dashboard: the daemon reads them from this session's own OpenCode server, never its
 message text.
-On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
-opencode in tmux creates a new session through this session's own OpenCode server, shows it in
-this pane and runs the koinon-pickup skill there with this session's model; the new session then
-takes the address at its first tool call if the requester held it. Otherwise the proven session
+On Linux or macOS, a managed context cycle (--section managed-cycle) for a session started with
+koinon opencode in tmux creates a new session through this session's OpenCode server, shows it in
+this pane and runs the koinon-pickup skill with this session's model. The new session takes the
+address at its first tool call if the requester held it. Otherwise the proven session
 ID and pane identify the successor that reports pickup. The report needs the pane to
 show the new session's Koinon tool calls; a refused report (cycle_display_unproven) can be sent
 again.
@@ -700,8 +700,8 @@ pane wake. Read waiting messages with inbox.
 Koinon setup grok also sets the [ui.status_line] command in ~/.grok/config.toml to Koinon's
 grok-status hook, so peer_status shows this session's model and context use. Grok reads the
 file at startup.
-On Linux, a managed context cycle (--section managed-cycle) for a session started with koinon
-grok in tmux enters /new and /koinon-pickup in this pane; the new session then takes the
+On Linux or macOS, a managed context cycle (--section managed-cycle) for a session started with
+koinon grok in tmux enters /new and /koinon-pickup in this pane. The new session takes the
 address at its first tool call if the requester held it. Otherwise the proven session ID and
 pane identify the successor that reports pickup. koinon install writes koinon-pickup into
 the skills of the Grok home ($GROK_HOME, else ~/.grok).
@@ -769,8 +769,8 @@ Register uses DSH_WEB_URL and DSH_HOME for the wake target; repeat it while usin
 to renew its 15-minute lease, and add --repository PATH when selecting a repository.
 The daemon reads this session's model and context from the harness with the same credential, so
 peer-status and the dashboard show them.
-The handoff cycle (Linux) creates no clear: once this session is idle after koinon cycle-ready,
-overwatch creates a new harness session in the same directory and enters /koinon-pickup there;
+On Linux or macOS, the handoff cycle waits for this session to go idle after koinon cycle-ready.
+Overwatch then creates a new harness session in the same directory and enters /koinon-pickup there.
 DeepSeek's koinon-pickup entry, which koinon install writes to $DSH_HOME/skills, runs koinon
 library read skill.pickup. The new session registers with the same --repository as the one it
 continues. If the requester held the address, the new session takes it once the cycle records

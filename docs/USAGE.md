@@ -341,8 +341,8 @@ It can send, read and acknowledge its own peer-name inbox and use repository mem
 It has no participant address, role, succession or terminal naming. A supplied launch that
 does not match still returns `not_launched`. Direct Codex starts have no launcher CLI wake
 target, and direct OpenCode starts have no launcher wake endpoint; read their waiting messages
-with the inbox tool. On Linux, start Antigravity with `koinon agy` in tmux to record its pane.
-Koinon sends an idle wake after it verifies the pane and finds an empty composer. Direct or
+with the inbox tool. On Linux or macOS, start Antigravity with `koinon agy` in tmux to record
+its pane. Koinon sends an idle wake after it verifies the pane and finds an empty composer. Direct or
 non-tmux starts and other platforms receive notices through the Stop hook at turn boundaries.
 A session started with `koinon grok` is woken by typing Koinon's notice
 into its own tmux pane, only while Grok's input box is empty and no turn is running; a direct
@@ -897,24 +897,25 @@ The status-line command then runs every 30 seconds in each Grok session; it call
 Claude Code sessions launched with `koinon claude` on Linux and macOS can run the cycle, and
 Codex sessions launched with `koinon codex` in tmux on Linux and macOS can run it too (family
 mode `handoff_cycle`). agy sessions launched with
-`koinon agy` in tmux on Linux can run it the same way, with Koinon's agy status line set up by
-`koinon setup agy`; macOS waits for native evidence. A wrapper saved with the status line
+`koinon agy` in tmux on Linux or macOS can run it the same way, with Koinon's agy status line set
+up by `koinon setup agy`. A wrapper saved with the status line
 disabled needs the [Antigravity status-line recovery steps](INSTALL.md#configuration-and-agent-access)
 before it can prove a context cycle. OpenCode sessions launched with
-`koinon opencode` in tmux on Linux can run it too: instead of a clear, the daemon creates a new
-session through the session's own OpenCode server, shows it in the pane and runs the
+`koinon opencode` in tmux on Linux or macOS can run it too. The daemon creates a new session
+through OpenCode's server, shows it in the pane and runs the
 `koinon-pickup` skill command there with the requester's model; the report is accepted once the
-pane shows the new session's Koinon tool calls. macOS waits for native evidence. DeepSeek
-sessions registered with their harness URL and credential file on Linux can run it too, while
+pane shows the new session's Koinon tool calls. DeepSeek sessions registered with their harness
+URL and credential file on Linux or macOS can run it too, while
 their model is the harness's default model: once the session is idle after `koinon cycle-ready`,
 the daemon creates a new harness session in the same directory and enters `/koinon-pickup`
 there. The new session registers with the same `--repository` and reports with
 `koinon cycle-pickup` after the daemon records the pickup receipt. The daemon never changes a
-harness setting, so a session on another model shows `model_not_default`. macOS waits for
-native evidence. Grok Build sessions launched with `koinon grok` in tmux on Linux can run it
-too, with Koinon's Grok status line set up by `koinon setup grok`: the cycle enters `/new`,
-which starts a new Grok session in the same pane, and then `/koinon-pickup`. macOS waits for
-native evidence. After the clear the cycle enters
+harness setting, so a session on another model shows `model_not_default`. Grok Build sessions
+launched with `koinon grok` in tmux on Linux or macOS can run it too, with Koinon's Grok status
+line set up by `koinon setup grok`. The cycle enters `/new` to start a new Grok session in the
+same pane, then `/koinon-pickup`. Native evidence for
+these four adapters was collected on Linux. The adapters apply their per-step checks on both
+platforms (PDR 006, Decision 5). After the clear the cycle enters
 `/koinon-pickup` (Claude Code, agy) or `$koinon-pickup` (Codex): Koinon's own pickup skill,
 which the daemon at each start and `koinon install` write for you under `~/.claude/skills`
 (or `$CLAUDE_CONFIG_DIR/skills`), `~/.agents/skills`, `~/.gemini/config/skills`, OpenCode's

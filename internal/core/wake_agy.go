@@ -12,7 +12,7 @@ import (
 const agyWakeTimeout = 12 * time.Second
 
 func agyPaneWakeSupported() bool {
-	return agyEvidencedPlatforms[runtime.GOOS]
+	return agyCyclePlatforms[runtime.GOOS]
 }
 
 func awaitAgyWake(ctx context.Context, target CycleTarget, check func(codexScreen) bool) bool {
