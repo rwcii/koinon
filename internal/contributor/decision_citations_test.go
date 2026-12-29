@@ -2,12 +2,14 @@ package contributor
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // retiredRecordReferences are the card references of the entries of the retired record file
@@ -32,6 +34,34 @@ func retiredFileNamed(name string) bool {
 // end of a path, but not as the end of another name such as owner-decisions.md (#732).
 var retiredFileIn = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])` + regexp.QuoteMeta(retiredFileName) + `(?:$|[^a-z0-9_-])`)
 
+func TestDecisionCitationsRequiresInput(t *testing.T) {
+	script := filepath.Join(root(t), "scripts/decision-citations.sh")
+	for _, mode := range []string{"bare with open input", "explicit with empty input"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "sh", script)
+			if mode == "explicit with empty input" {
+				cmd.Args = append(cmd.Args, "--stdin")
+				cmd.Stdin = strings.NewReader("")
+			} else {
+				read, write, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer read.Close()
+				defer write.Close()
+				cmd.Stdin = read
+			}
+			out, err := cmd.CombinedOutput()
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "usage:") {
+				t.Fatalf("expected usage and exit 2, got %q, %v", out, err)
+			}
+		})
+	}
+}
+
 // Tracked documents cite the repository record that holds a decision, never its verdict ID
 // (#536, #723). The retired record file is gone, no other tracked file names it, and each
 // of its card references is in an ADR, PDR or WDR (#623). The same script checks pull request
@@ -39,7 +69,7 @@ var retiredFileIn = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])` + regexp.QuoteMet
 func TestDecisionCitationsResolve(t *testing.T) {
 	script := filepath.Join(root(t), "scripts/decision-citations.sh")
 	check := func(text string) (string, bool) {
-		cmd := exec.Command("sh", script)
+		cmd := exec.Command("sh", script, "--stdin")
 		cmd.Stdin = strings.NewReader(text)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -151,7 +181,7 @@ func TestDecisionCitationsResolve(t *testing.T) {
 	if err := git(nil, "commit", "-q", "-m", "Synthetic notes"); err != nil {
 		t.Errorf("the same commit without --verbose: %v", err)
 	}
-	if workflow := read(t, ".github/workflows/pr-text.yml"); !strings.Contains(workflow, "sh scripts/decision-citations.sh") ||
+	if workflow := read(t, ".github/workflows/pr-text.yml"); !strings.Contains(workflow, "sh scripts/decision-citations.sh --stdin") ||
 		!strings.Contains(workflow, "decision-citations:") || !strings.Contains(workflow, "edited") {
 		t.Error("the pull request text workflow does not run the check on each edit")
 	}

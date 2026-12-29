@@ -27,4 +27,4 @@ jobs:
           {
             printf '%s\n%s\n' "$TITLE" "$BODY"
             if [ "$BASE_REF" != main ]; then git log --format=%B "$BASE..$HEAD"; fi
-          } | sh scripts/decision-citations.sh
+          } | sh scripts/decision-citations.sh --stdin
