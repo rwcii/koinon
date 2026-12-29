@@ -5,6 +5,10 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The agent guide, primer, and shared skills no longer classify family auto-review as a
+  refusal. The coordination skill explains how to verify existing approval before answering
+  a pending Grok one-time permission prompt (#1128, PDR 005 Decision 5).
+
 ## [0.13.18] - 2026-12-28
 
 v0.13.18 enables the native Darwin adapters for verified terminal wakes and
