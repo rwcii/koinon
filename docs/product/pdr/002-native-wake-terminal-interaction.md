@@ -3,7 +3,7 @@ pdr: "002"
 title: "Native Wake and Terminal Interaction"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-15"
+updated: "2026-12-28"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -109,7 +109,7 @@ family:
 | Claude Code | A `next`-priority frame on the session's own peer socket, after registry, process and socket identity checks | Status `waiting` (an approval or question prompt) defers; `idle`, `shell` and `busy` are woken. `busy` is a turn in progress or an idle prompt with background subagents running; Claude Code takes the frame at its next tool boundary or at once (#456) |
 | DeepSeek | `session/prompt` in `queue` mode on the harness's loopback origin, with a signed cookie | Harness 409 or 429 defers |
 | OpenCode | `GET /session/status`, then `POST /session/ID/prompt_async`, with the launcher's password | `busy`, `retry` or unknown defers; an absent status counts as idle only after `GET /session/ID` confirms the session |
-| Antigravity | The verified tmux pane on Linux for sessions with a recorded pane (#844). The Stop hook offers the notice at the turn boundary | Fresh `waiting` defers pane input. The daemon checks the pane for other states, including fresh `busy`. A verified idle pane can receive the wake while the status line still reports `busy` (#919) |
+| Antigravity | The verified tmux pane on Linux and macOS for sessions with a recorded pane (PDR 006, Decision 5). The Stop hook offers the notice at the turn boundary | Fresh `waiting` defers pane input. The daemon checks the pane for other states, including fresh `busy`. A verified idle pane can receive the wake while the status line still reports `busy` (#919) |
 
 A deferred notice is rechecked every 3 seconds; other failures retry with backoff up to 5
 minutes. The Codex, Grok and Antigravity pane adapters prove the pane and check its input
@@ -389,8 +389,8 @@ sends an `unsent_input` alert to subscribed team monitors (#932). `delivery` sho
   compared keeping Stop as the only channel with adding a pane wake using the cycle adapter's
   pane and screen checks.
 - **Design:** A proven idle pane can take the notice, including when activity is stale.
-  The pane wake runs on Linux, where the reused screen checks and receipt check have native
-  evidence against Antigravity CLI 1.5.22.
+  Pane wake is admitted on Linux and macOS (PDR 006, Decision 5). The reused screen and
+  receipt checks have native evidence from Antigravity CLI 1.5.22 on Linux.
   The worker rechecks the pane and the full notice before Enter. Stop continues to offer
   notices at turn boundaries. The two paths serialize their claims.
 - **Fresh `busy` pane verification (#919 — agents' design):** No maintainer decision found.
@@ -1368,3 +1368,4 @@ current practice. This record remains a draft.
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 00:46:02 UTC `"Approved"` decision (board revision 4) for `#1070` PR 2a: require parseable GitHub `merged_at >= first_review_at` (`first_review_at > 0`; conservative on same-second merges with nonzero ms) before `pr_merged` clears a fix-loop streak, and route `fix_loop_warn`/`pr_fix_loop` to active `team` subscriptions keyed to the item's canonical repository (`tk.repo`) while preserving named cross-repository member alerts (#1070) |
 | 2026-12-15 | Decision 5: record Robert Capps's 2026-12-15 01:12:25 UTC `"Approved"` decision (board revision 2) for `#1070` PR 2a: restrict daemon `pr_merged` auto-clears to unpaused streaks (`streak < 3`) with an in-transaction `state != paused` check alongside the clear and accepted `fix-loop-terminal-clear` audit, keeping `paused` (`streak >= 3`) liftable only via maintainer-authenticated release (#1070) |
 | 2026-12-15 | Decision 1: record agents' design for corroborated Antigravity background-task drawer skip in `agyComposer` (`○ [HH:MM:SS] ... running` rows with `· N task(s) · /tasks` footer indicator, #1058) |
+| 2026-12-28 | Decision 1 points to PDR 006 Decision 5 for Antigravity pane wake admission on macOS. |

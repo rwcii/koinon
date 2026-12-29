@@ -5,6 +5,27 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## [0.13.18] - 2026-12-28
+
+v0.13.18 enables the native Darwin adapters for verified terminal wakes and
+managed context handoffs.
+
+- On macOS, Antigravity, Grok, OpenCode and DeepSeek can start managed context
+  handoffs, and Antigravity can receive verified tmux pane wakes. The adapters
+  still check each step before acting (#1127, PDR 006 Decision 5).
+
+The native adapter checks ran on Linux with Antigravity CLI 1.4.7, OpenCode
+1.18.35, DeepSeek Harness 0.2.0-rc.2, and Grok Build 1.0.50. Antigravity's
+macOS screen checks are tracked in #872.
+
+v0.13.18 keeps schema 44. Before upgrading, stop the daemon and make a
+[private backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+of the entire state directory. Follow the
+[Go runtime upgrade steps](docs/INSTALL.md#upgrade-the-go-runtime)
+with your existing service mode, prefix, and state directory. Verify v0.13.18
+and schema 44 with `koinon version` and `koinon status`. Sign in again if you
+use the local dashboard, because a daemon restart ends its login session.
+
 ## [0.13.17] - 2026-12-27
 
 v0.13.17 keeps Grok and Claude Code sessions connected when their executable names change.

@@ -29,8 +29,7 @@ import (
 // agyCycleVersion is the adapter's version, stored with each cycle.
 const agyCycleVersion = "agy-tmux-1"
 
-// agyEvidencedPlatforms are the operating systems with native evidence for this adapter.
-var agyEvidencedPlatforms = map[string]bool{"linux": true}
+var agyCyclePlatforms = map[string]bool{"linux": true, "darwin": true}
 
 // agyKeyWait bounds the read-back after each key.
 var agyKeyWait = 3 * time.Second
@@ -641,10 +640,10 @@ func agyStatusLine(t CycleTarget, home string) CycleProbe {
 	return CycleProbe{}
 }
 
-// Probe decides whether the session's cycle can run: an evidenced platform, the pane, the
+// Probe decides whether the session's cycle can run: a supported platform, the pane, the
 // session's own conversation as the latest observed epoch, the status line and the pickup entry.
 func (agyCycle) Probe(ctx context.Context, t CycleTarget) CycleProbe {
-	if !agyEvidencedPlatforms[runtime.GOOS] {
+	if !agyCyclePlatforms[runtime.GOOS] {
 		return CycleProbe{Reason: "platform_unverified"}
 	}
 	home, err := agyHome(t)

@@ -158,9 +158,9 @@ func newGrokTerminal(t *testing.T) *grokTerminal {
 	}
 	g.skill(t, filepath.Join(g.home, ".grok"), pickupSkillEntry().Content)
 	g.statusLine(t, true)
-	previous, wait := grokEvidencedPlatforms, grokKeyWait
-	grokEvidencedPlatforms, grokKeyWait = map[string]bool{runtime.GOOS: true}, 300*time.Millisecond
-	t.Cleanup(func() { grokEvidencedPlatforms, grokKeyWait = previous, wait })
+	previous, wait := grokCyclePlatforms, grokKeyWait
+	grokCyclePlatforms, grokKeyWait = map[string]bool{runtime.GOOS: true}, 300*time.Millisecond
+	t.Cleanup(func() { grokCyclePlatforms, grokKeyWait = previous, wait })
 	return g
 }
 
@@ -406,12 +406,12 @@ func TestGrokProbe(t *testing.T) {
 		t.Fatalf("custom home without its config: %+v", probe)
 	}
 	delete(g.env, "GROK_HOME")
-	previous := grokEvidencedPlatforms
-	grokEvidencedPlatforms = map[string]bool{}
+	previous := grokCyclePlatforms
+	grokCyclePlatforms = map[string]bool{}
 	if probe := (grokCycle{}).Probe(ctx, g.target()); probe.Reason != "platform_unverified" {
 		t.Fatalf("platform: %+v", probe)
 	}
-	grokEvidencedPlatforms = previous
+	grokCyclePlatforms = previous
 }
 
 func TestGrokForegroundUsesOwnedSessionWithRenamedHost(t *testing.T) {

@@ -43,7 +43,7 @@ const (
 	deepSeekCyclePages   = 4
 )
 
-var deepSeekCyclePlatforms = map[string]bool{"linux": true}
+var deepSeekCyclePlatforms = map[string]bool{"linux": true, "darwin": true}
 
 var (
 	errDeepSeekHarness = errors.New("harness_unreadable")
