@@ -331,6 +331,9 @@ func (d *Daemon) answerMaintainer(pin string, f link.Frame, gen uint64) (link.Fr
 		result, err = d.SignedAction(ctx, data)
 		d.link.mu.Unlock()
 	} else {
+		if err := d.linkFault("maintainer-before-read"); err != nil {
+			return link.Frame{}, true, err
+		}
 		result, err = d.SignedAction(ctx, data)
 	}
 	status, answer := d.signedReply(data, result, err)
