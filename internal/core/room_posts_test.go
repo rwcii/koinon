@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // Room posts, chunk 02 (#217): ordered atomic fan-out, retries, reads and
@@ -51,6 +53,7 @@ func roomCopies(t *testing.T, s *Store, inbox Key) []Message {
 func TestRoomConversation(t *testing.T) {
 	parallelTest(t)
 	s, _ := testStore(t)
+	s.processStart = func(int) (int64, error) { return 0, platform.ErrProcessGone }
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
 	clock := time.Unix(1000, 0)
