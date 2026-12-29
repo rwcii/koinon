@@ -34,7 +34,20 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
 migrates the state. Before upgrading to v0.13.18 from a release that uses schema 44, make a
-[stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
+[stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading).
+
+Choose the upgrade steps for the way your daemon is managed:
+
+- **macOS system service**. Run `brew update` and `brew upgrade koinon`, then use
+  `$(brew --prefix)/bin/koinon install --system` with your existing installation options.
+- **Manually managed daemon**. Run `brew update` and `brew upgrade koinon`, then start the
+  upgraded binary with your usual `koinon serve` command and state directory.
+
+#### Upgrade a user service
+
+Use the following block for a daemon installed as a user service. The `koinon install` step
+starts the daemon after the stopped backup. Repeat any existing installation options,
+including a custom `--prefix` or `--state-dir`.
 
 ```sh
 brew update
@@ -42,12 +55,6 @@ brew upgrade koinon
 koinon install
 koinon version
 ```
-
-`koinon install` in this user-mode sequence starts the daemon after the stopped backup.
-Repeat the existing installation options, including any custom `--prefix` or `--state-dir`.
-For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system`
-with the same options. For a manually managed daemon, start the upgraded binary with
-your usual `koinon serve` command and state directory.
 
 `brew update` first: `brew upgrade` refreshes a third-party tap only when its auto-update interval
 has passed, and otherwise keeps the formula of the previous release. Within about 15 seconds,
