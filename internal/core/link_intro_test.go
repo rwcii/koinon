@@ -175,8 +175,9 @@ func TestLinkIntroductionWaitsForAnOfflineComputer(t *testing.T) {
 	if err := b.d.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// The hooks are set before the restored Remote's goroutines read them (#773).
-	restarted, err := Start(Config{StateDir: b.root, Listen: []string{"127.0.0.1:0"}, Tailscale: b.fake,
+	// Use an IPv6-only API listener so it cannot take a saved IPv4 backend port.
+	// Set the link hooks before the restored Remote's goroutines read them (#773).
+	restarted, err := Start(Config{StateDir: b.root, Listen: []string{"[::1]:0"}, Tailscale: b.fake,
 		linkHooks: func(l *linkRuntime) { l.dial, l.now = n.dial, n.now }})
 	if err != nil {
 		t.Fatal(err)

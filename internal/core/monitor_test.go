@@ -708,6 +708,17 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 		t.Fatalf("git init %s: %v: %s", repo, err, out)
 	}
 
+	stopDaemon := func(d *Daemon) {
+		t.Helper()
+		if err := d.Close(); err != nil {
+			t.Fatalf("close daemon: %v", err)
+		}
+		// A canceled transaction can still be rolling back after DB.Close returns.
+		waitFor(t, "closing SQLite connections before reopening the store", func() bool {
+			return d.store.db.Stats().OpenConnections == 0
+		})
+	}
+
 	// Part 1: Verify Daemon Start restores persisted active team subscriptions across restart
 	// and prunes retired sessions.
 	seedState(t, root)
@@ -747,7 +758,7 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 		d1.Close()
 		t.Fatalf("retire coord: %v", err)
 	}
-	d1.Close()
+	stopDaemon(d1)
 
 	d2, err := Start(Config{StateDir: root, Listen: []string{"127.0.0.1:0"}})
 	if err != nil {
@@ -775,7 +786,7 @@ func TestMonitorSubscriptionsSurviveDaemonRestart(t *testing.T) {
 	if _, err := d2.store.MonitorManage(ctx, MonitorRequest{Caller: activeCoord, Action: "stop", Kind: "team"}); err != nil {
 		t.Fatalf("stop team monitor: %v", err)
 	}
-	d2.Close()
+	stopDaemon(d2)
 
 	// Part 2: Verify PR subscriptions persist and restore cleanly without invoking live gh.
 	s1, err := openStore(root)
