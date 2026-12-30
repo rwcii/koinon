@@ -147,10 +147,9 @@ func removeAgyHook(o Options, report *Report) error {
 	}
 	if changed {
 		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
-	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path+" (absent, or not the one setup wrote)")
+		return nil
 	}
-	return nil
+	return agyAsk.remove(o.Binary, path, "Antigravity", report)
 }
 
 func openCodeRoot(o Options) (string, error) {

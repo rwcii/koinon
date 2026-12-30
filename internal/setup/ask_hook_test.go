@@ -307,6 +307,29 @@ func TestAgyHookEntryKeepsStopAndRemovesOldForm(t *testing.T) {
 	}
 }
 
+func TestRemoveAgyQuestionHookPreservesEditedStop(t *testing.T) {
+	o := Options{Binary: "/opt/koinon/bin/koinon", AgyRoot: t.TempDir()}
+	path := filepath.Join(o.AgyRoot, "hooks.json")
+	stop := strings.Replace(string(agyStopOnlyEntry(o.Binary)), `"timeout":10`, `"timeout":30`, 1)
+	if !strings.Contains(stop, `"timeout":30`) {
+		t.Fatalf("fixture has no edited Stop timeout: %s", stop)
+	}
+	user := `{"matcher":"run_command","hooks":[{"type":"command","command":"gate.sh"}]}`
+	entry := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `,` + string(agyAsk.group(o.Binary)) + `]}`
+	if err := os.WriteFile(path, []byte(`{"koinon":`+entry+`}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	report := Report{}
+	if err := removeAgyHook(o, &report); err != nil || len(report.Changed) != 1 {
+		t.Fatalf("remove: %+v %v", report, err)
+	}
+	want := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `]}`
+	data, err := os.ReadFile(path)
+	if err != nil || !sameJSON(data, json.RawMessage(`{"koinon":`+want+`}`)) {
+		t.Fatalf("after removal: %s, %v", data, err)
+	}
+}
+
 func TestCodexSetupNotesTheNewQuestionHook(t *testing.T) {
 	root := t.TempDir()
 	o := Options{Binary: "/opt/koinon/koinon", CodexHome: root}

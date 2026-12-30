@@ -1471,7 +1471,7 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 	}
 	for _, in := range r.Review {
 		needsSetup := !in.Configured || in.QuestionHookNeeded && in.StatusLine != setup.StatusLineDeclined
-		if in.CLI == "" || !needsSetup || slices.Contains(agents, in.Family) {
+		if in.CLI == "" || !needsSetup || in.StatusLineError != "" || slices.Contains(agents, in.Family) {
 			continue
 		}
 		question := "Set up Koinon for " + in.Family + "?"

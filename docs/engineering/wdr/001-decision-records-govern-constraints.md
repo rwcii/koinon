@@ -328,6 +328,23 @@ on another machine cannot read the board (#589, #623, #994; provenance in Decisi
   approved decision from a separately sourced implementation design.
 - **Status:** Implemented in the source-review and source-audit skills (#969).
 
+**Check standing rules and decision-backed requirements (#969).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-30.
+- **Context:** Preflight on PR #1156 found that treating every apparent conflict with a
+  standing rule as a finding could block the attribution expressly approved in WDR 003,
+  Decision 3. The fix round proposed honoring requirements covered by a more specific
+  decision instead of flagging every apparent conflict. The options were to fix all five
+  findings, fix only the Medium findings, or hold the pull request.
+- **Decision:** “Approved” the full fix round. Source review and audit check positively phrased
+  requirements against standing repository rules and live tool contracts. A more specific
+  recorded decision governs within its scope. Report conflicts without such a decision and
+  contradictions of live tool contracts.
+- **Reason and scope:** The check catches unsupported requirements while honoring recorded
+  exceptions, such as attribution where a project opted in under WDR 003, Decision 3. It
+  applies to source review and source audit.
+
 **Before #994:** Decision 6 ended with: "The review checks these parts in the document that
 states the rule. A board reference alone is not a source, because a reviewer on another machine
 cannot read the board (#589, #623; provenance in Decision 7)." Both the explicit statement that

@@ -24,8 +24,8 @@ Make that checkout with `koinon review-worktree add FULL_HASH` from the source w
 Read the whole diff against its base. List every added or changed constraint, in any file:
 
 - prohibitions, refusals and exclusions, however phrased, including positively phrased
-  requirements that leave something out or contradict a higher-order standing repo rule or live
-  tool contract;
+  requirements that leave something out or appear to conflict with a higher-order standing repo
+  rule or live tool contract;
 - approval, stop, wait and permission steps (including `permissions.ask` and `deny` entries),
   and new reasons to ask the maintainer;
 - caps, limits, scope boundaries and conditions in code that refuse or skip work;
@@ -69,9 +69,11 @@ decision (WDR 001, Decision 6). Check the record itself and any downstream copie
 question, options, approved recommendation, quoted words, and stated scope together. A decision
 on where to ask covers how often only if it also addresses frequency. Check clauses labelled
 as agents' design against their own source and scope. Also check positively phrased skill or
-repository-fact requirements against the repository's standing root
-rules (such as no-AI-attribution rules) and live tool contracts (such as `context_cycle_orient`
-path rules): a contradiction is a finding (#969).
+repository-fact requirements against standing repository rules and live tool contracts. Check
+whether a more specific decision record covers an apparent conflict with a standing rule. For example, WDR 003,
+Decision 3 covers attribution where the project opted in. Report a conflict with a standing
+rule if no applicable decision covers it, and report contradictions of live tool contracts
+(WDR 001, Decision 6; #969).
 
 ## 3. Check each added or changed code comment
 

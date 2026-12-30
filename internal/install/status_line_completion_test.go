@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,6 +56,63 @@ func TestInstallCompletesStatusLines(t *testing.T) {
 	}
 	if grok == nil || grok.OK || !strings.Contains(grok.Note, "settings_invalid") {
 		t.Fatalf("grok report %+v", grok)
+	}
+}
+
+func TestInstallSkipsGrokSetupOfferWithSymlinkedConfig(t *testing.T) {
+	e := newEnv(t, "systemd")
+	e.o.CompleteStatusLine = nil
+	e.o.CompleteQuestionHook = nil
+	cliDir := t.TempDir()
+	t.Setenv("PATH", cliDir)
+	listing := `[{"name":"koinon","command":` + strconv.Quote(Binary(e.o.Prefix)) +
+		`,"args":["mcp"],"enabled":true,"scope":"user"}]`
+	cli := "#!/bin/sh\nprintf '%s\\n' " + setup.ShellWord(listing) + "\n"
+	if err := os.WriteFile(filepath.Join(cliDir, "grok"), []byte(cli), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.o.GrokHome, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const contents = "[status_line]\n"
+	target := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(target, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(e.o.GrokHome, "config.toml")
+	if err := os.Symlink(target, config); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Ask = func(question string) (bool, error) {
+		if strings.Contains(question, "question hook") {
+			t.Errorf("unexpected full setup offer: %s", question)
+			return true, nil
+		}
+		return false, nil
+	}
+
+	report, err := Install(context.Background(), e.o)
+	if err != nil || !report.OK || len(e.setups) != 0 {
+		t.Fatalf("install %+v, setup calls %q: %v", report, e.setups, err)
+	}
+	if !slices.ContainsFunc(report.Review, func(in setup.Inspection) bool {
+		return in.Family == "grok" && in.Configured && in.QuestionHookNeeded && strings.Contains(in.StatusLineError, "settings_symlink")
+	}) {
+		t.Fatalf("expected configured Grok with a missing question hook and unreadable status line: %+v", report.Review)
+	}
+	if !slices.ContainsFunc(report.Agents, func(agent setup.Report) bool {
+		return agent.Family == "grok" && !agent.OK && strings.Contains(agent.Note, "settings_symlink")
+	}) {
+		t.Fatalf("missing Grok status-line diagnostic: %+v", report.Agents)
+	}
+	if link, err := os.Readlink(config); err != nil || link != target {
+		t.Fatalf("config link = %q, %v", link, err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != contents {
+		t.Fatalf("config contents = %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(e.o.GrokHome, "hooks", "koinon.json")); !os.IsNotExist(err) {
+		t.Fatalf("missing hook should remain absent: %v", err)
 	}
 }
 

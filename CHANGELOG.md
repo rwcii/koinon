@@ -9,10 +9,12 @@ into a dated release section when promoted to `main`.
 - Review checkout cleanup treats blank-only lsof stderr as a scan error (#945).
 - Install plans and interactive install identify missing or outdated question hooks for already
   configured Claude, Codex, Grok and Antigravity families. Install repairs the question hook
-  directly when the status line was declined (#963).
+  directly when the status line was declined. An unreadable status-line setting is reported
+  while install continues, and uninstall removes its Antigravity question hook from edited
+  hook settings (#963).
 - The source review and audit skills check decision records for unsupported clauses,
   inspect permission ask lists, and flag requirements that contradict standing rules
-  or live tool contracts (#969).
+  without an applicable decision or contradict live tool contracts (#969).
 - Doctor reports no survey opt-out when the Antigravity CLI settings directory is absent (#1019).
 
 - The agent guide, primer, and shared skills no longer classify family auto-review as a

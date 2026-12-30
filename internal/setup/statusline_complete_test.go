@@ -111,9 +111,6 @@ func TestAgyUneditedWrapperBroughtCurrent(t *testing.T) {
 	}
 }
 
-// Completion sets the status line up for an older setup, writes nothing in its state check,
-// and leaves a declined record, an edited wrapper, a missing directory and an unconfigured
-// family alone; an explicit setup after removal sets it up again (#631).
 func TestCompleteQuestionHookSkipsUnverifiedFamily(t *testing.T) {
 	o := olderAgySetup(t, `{"theme":"dark"}`)
 	if _, err := AgyStatusLine(o.Binary, o.StateDir, o.AgySettings, false); err != nil {
@@ -146,6 +143,9 @@ func TestCompleteQuestionHookSkipsUnverifiedFamily(t *testing.T) {
 	}
 }
 
+// Completion sets the status line up for an older setup, writes nothing in its state check,
+// and leaves a declined record, an edited wrapper, a missing directory and an unconfigured
+// family alone; an explicit setup after removal sets it up again (#631).
 func TestCompleteStatusLine(t *testing.T) {
 	o := olderAgySetup(t, `{"statusLine":`+agyEmptyEntry+`}`)
 	before, _ := os.ReadFile(o.AgySettings)
