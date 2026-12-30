@@ -64,11 +64,12 @@ A routine argument check or a demonstrated capability limit has its source in th
 platform. Text that presents a plan proposal as decided, or a decision wider than its quoted
 case, is a finding.
 
-Check **clause-by-clause quote entailment** inside decision records (ADRs, PDRs, WDRs) as well
-as downstream copies: every superseding clause, recurring approval gate, or scope expansion in
-decision prose must be entailed by the owner's quoted words (for example, a quote about *where*
-to ask cannot authorize *how often* to ask or revoke an earlier blanket approval). Also check
-positively phrased skill or repository-fact requirements against the repository's standing root
+Check each superseding clause, recurring approval gate, or scope expansion against the whole
+decision (WDR 001, Decision 6). Check the record itself and any downstream copies. Read the
+question, options, approved recommendation, quoted words, and stated scope together. A decision
+on where to ask covers how often only if it also addresses frequency. Check clauses labelled
+as agents' design against their own source and scope. Also check positively phrased skill or
+repository-fact requirements against the repository's standing root
 rules (such as no-AI-attribution rules) and live tool contracts (such as `context_cycle_orient`
 path rules): a contradiction is a finding (#969).
 

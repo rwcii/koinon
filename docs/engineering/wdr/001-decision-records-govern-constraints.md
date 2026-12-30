@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -314,6 +314,20 @@ approval (reviewers do not require a local card reference or verdict ID), while 
 on another machine cannot read the board (#589, #623, #994; provenance in Decision 7 and the
 #994 record below).
 
+**Review the scope of each clause (#969), agents' design, 2026-12-30.**
+
+- **Context:** Text in a complete decision record, or copied from it, can introduce an
+  approval gate or scope change larger than the decision covers.
+- **Options:** Check the quoted answer alone, or read it with the question, options,
+  approved recommendation and stated scope.
+- **Decision:** Source review and audit use the whole decision to check each superseding
+  clause, recurring approval gate and scope expansion. Clauses labelled as agents'
+  design are checked against their own source and scope.
+- **Reason and scope:** A short answer such as "Approved" gets its meaning from the
+  proposal. The check covers records and downstream copies and distinguishes the
+  approved decision from a separately sourced implementation design.
+- **Status:** Implemented in the source-review and source-audit skills (#969).
+
 **Before #994:** Decision 6 ended with: "The review checks these parts in the document that
 states the rule. A board reference alone is not a source, because a reviewer on another machine
 cannot read the board (#589, #623; provenance in Decision 7)." Both the explicit statement that
@@ -610,3 +624,4 @@ for its review.
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
 | 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |
 | 2026-12-10 | Decisions 6 and 7: state explicitly that a complete repository decision record is itself the verifiable source for a board approval (not a bare board mention), and restate the PDR 005 Decision 3 card-revision verdict rule in the verdict record instruction and guide (#994) |
+| 2026-12-30 | Decision 6: read the whole decision and check each clause in source review and audit (#969). |

@@ -53,9 +53,11 @@ type PlanResult struct {
 	PermissionNotes []PermissionNote `json:"permission_notes,omitempty"`
 	// SurveyNotes holds per-family survey-inspection diagnostics.
 	SurveyNotes []PermissionNote `json:"survey_notes,omitempty"`
+	// QuestionHookNotes holds per-family question-hook inspection diagnostics.
+	QuestionHookNotes []PermissionNote `json:"question_hook_notes,omitempty"`
 }
 
-// PermissionNote records a permission-inspection diagnostic for one configured family.
+// PermissionNote records an inspection diagnostic for one configured family.
 type PermissionNote struct {
 	Family string `json:"family"`
 	Note   string `json:"note"`
@@ -87,8 +89,8 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	}
 	var rulesMissing []string
 	var ruleNotes []PermissionNote
-	var surveyNotes []PermissionNote
-	steps, err := planSteps(ctx, o, &rulesMissing, &ruleNotes, &surveyNotes)
+	var surveyNotes, questionHookNotes []PermissionNote
+	steps, err := planSteps(ctx, o, &rulesMissing, &ruleNotes, &surveyNotes, &questionHookNotes)
 	if err != nil {
 		return PlanResult{}, err
 	}
@@ -98,6 +100,7 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 		PermissionsMissing: rulesMissing,
 		PermissionNotes:    ruleNotes,
 		SurveyNotes:        surveyNotes,
+		QuestionHookNotes:  questionHookNotes,
 	}
 	if shrinks := daemonWindowShrinks(ctx, o); len(shrinks) > 0 {
 		res.WindowShrinks = shrinks
@@ -107,7 +110,7 @@ func PlanSteps(ctx context.Context, o Options) (PlanResult, error) {
 	return res, nil
 }
 
-func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote, surveyNotes *[]PermissionNote) ([]PlanStep, error) {
+func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes *[]PermissionNote, surveyNotes, questionHookNotes *[]PermissionNote) ([]PlanStep, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
 	}
@@ -213,14 +216,15 @@ func planSteps(ctx context.Context, o Options, rulesMissing *[]string, ruleNotes
 		if in.Error == "" && in.Configured && in.SurveyError != "" && surveyNotes != nil {
 			*surveyNotes = append(*surveyNotes, PermissionNote{Family: family, Note: in.SurveyError})
 		}
+		if in.Error == "" && in.Configured && in.QuestionHookError != "" && questionHookNotes != nil {
+			*questionHookNotes = append(*questionHookNotes, PermissionNote{Family: family, Note: in.QuestionHookError})
+		}
 		switch {
 		case in.Error != "":
 			return nil, fmt.Errorf("agent_unreadable: %s", in.Error)
 		case in.StatusLineError != "":
 			// A status line whose state is not known is an unfinished check, never current (#631).
 			return nil, fmt.Errorf("agent_unreadable: %s status line: %s", family, in.StatusLineError)
-		case in.QuestionHookError != "":
-			return nil, fmt.Errorf("agent_unreadable: %s question hook: %s", family, in.QuestionHookError)
 		case in.Configured && in.StatusLine == setup.StatusLineDeclined:
 			if in.QuestionHookNeeded {
 				steps = appendInstallReason(steps, install, PlanReason{Code: "question_hook_needed", Family: family})

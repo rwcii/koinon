@@ -440,7 +440,7 @@ func TestPlanUpdatesQuestionHooksFromOlderSetup(t *testing.T) {
 			e.o.Tell = io.Discard
 			e.o.ReadAgyCheckFacts = func(context.Context) setup.AgyCheckFacts { return setup.AgyCheckFacts{} }
 			e.o.Ask = func(question string) (bool, error) {
-				if want := "Run Koinon setup for " + family + " to update the question hook?"; question != want {
+				if want := "Run Koinon setup for " + family + " to add or update the question hook?"; question != want {
 					t.Errorf("offer = %q, want %q", question, want)
 				}
 				return true, nil
@@ -468,6 +468,35 @@ func TestPlanUpdatesQuestionHooksFromOlderSetup(t *testing.T) {
 					checkPlan(nil, settings)
 				} else {
 					checkPlan(want, settings)
+				}
+			}
+			if family == "agy" {
+				target := path + ".source"
+				before, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Rename(path, target); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+				inspect := e.o.Inspect
+				e.o.Inspect = func(ctx context.Context, o setup.Options) setup.Inspection {
+					if o.Family == "claude" {
+						return setup.Inspection{Family: "claude", CLI: "/usr/bin/claude", Configured: true, StatusLine: setup.StatusLineNeeded}
+					}
+					return inspect(ctx, o)
+				}
+				res := planDetail(t, e)
+				want := []string{e.o.Source + " setup claude --binary " + binary + " | status_line_needed claude"}
+				if got := codes(res); !reflect.DeepEqual(got, want) || len(res.QuestionHookNotes) != 1 ||
+					res.QuestionHookNotes[0].Family != "agy" || !strings.Contains(res.QuestionHookNotes[0].Note, "settings_symlink") {
+					t.Fatalf("symlink plan = %q, notes %+v", got, res.QuestionHookNotes)
+				}
+				if after, err := os.ReadFile(target); err != nil || string(after) != string(before) {
+					t.Fatalf("inspection changed the symlink target: %s, %v", after, err)
 				}
 			}
 		})

@@ -1457,7 +1457,7 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 			state = "not set up (" + in.CLI + ")"
 		}
 		if in.QuestionHookNeeded {
-			state += "; question hook needs an update"
+			state += "; question hook missing or outdated"
 		} else if in.QuestionHookError != "" {
 			state += "; question hook not read (" + in.QuestionHookError + ")"
 		}
@@ -1476,7 +1476,7 @@ func reviewFamilies(ctx context.Context, o *Options, r *Report) ([]string, error
 		}
 		question := "Set up Koinon for " + in.Family + "?"
 		if in.Configured {
-			question = "Run Koinon setup for " + in.Family + " to update the question hook?"
+			question = "Run Koinon setup for " + in.Family + " to add or update the question hook?"
 		}
 		yes, err := o.Ask(question)
 		if err != nil {

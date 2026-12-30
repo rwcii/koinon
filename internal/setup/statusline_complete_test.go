@@ -114,6 +114,38 @@ func TestAgyUneditedWrapperBroughtCurrent(t *testing.T) {
 // Completion sets the status line up for an older setup, writes nothing in its state check,
 // and leaves a declined record, an edited wrapper, a missing directory and an unconfigured
 // family alone; an explicit setup after removal sets it up again (#631).
+func TestCompleteQuestionHookSkipsUnverifiedFamily(t *testing.T) {
+	o := olderAgySetup(t, `{"theme":"dark"}`)
+	if _, err := AgyStatusLine(o.Binary, o.StateDir, o.AgySettings, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AgyStatusLine(o.Binary, o.StateDir, o.AgySettings, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := statusState(t, o); got != StatusLineDeclined {
+		t.Fatalf("status line state = %q", got)
+	}
+	o.CLI = filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(o.CLI, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	hooks, err := agyHooksFile(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, ran, err := CompleteQuestionHook(context.Background(), o)
+	if err != nil || ran || !report.OK || report.Changed == nil || report.Unchanged == nil || len(report.Changed) != 0 {
+		t.Fatalf("complete: %+v, ran %v, err %v", report, ran, err)
+	}
+	if after, err := os.ReadFile(hooks); err != nil || string(after) != string(before) {
+		t.Fatalf("hook settings after skipped completion: %s, %v", after, err)
+	}
+}
+
 func TestCompleteStatusLine(t *testing.T) {
 	o := olderAgySetup(t, `{"statusLine":`+agyEmptyEntry+`}`)
 	before, _ := os.ReadFile(o.AgySettings)

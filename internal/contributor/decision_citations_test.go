@@ -148,6 +148,9 @@ func TestDecisionCitationsResolve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := git(nil, "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", ""); err != nil {
+		t.Fatalf("empty commit message: %v", err)
+	}
 	scissors := "# ------------------------ >8 ------------------------"
 	for _, c := range []struct {
 		name, message string

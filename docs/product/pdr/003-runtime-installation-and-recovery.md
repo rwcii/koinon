@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-14"
+updated: "2026-12-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -245,6 +245,8 @@ others; for a configured Claude, agy or Grok family, it also completes the statu
 family's setup writes now, unless the person removed or edited it (AGY-STATUSLINE-631, below),
 and for a configured Claude or agy family it completes the official feedback survey opt-out
 without re-enabling a declined status line (Decision 7, below).
+Install can repair a configured Claude, agy or Grok question hook directly when the status
+line was declined. An unreadable question-hook file is advisory in the plan (#963, below).
 The daemon runs none of these commands itself.
 
 An agent that has an install, upgrade or installation-test task runs its steps and reports the
@@ -261,6 +263,23 @@ sentence continued "requests to install or configure this bridge provide that sc
 pointed to the maintainer's own agent instructions for limits on peer requests. No maintainer
 source was found for these statements in this repository; #487 removed them (Decision 1 has the
 #487 source).
+
+**Question-hook repair (#963), agents' design, 2026-12-30.**
+
+- **Context:** A configured family can have a missing or outdated question hook. Full setup
+  also restores its status line. A hook settings file can be unreadable independently of
+  the other checks, for example when an Antigravity hook file is managed through a symlink.
+- **Options:** Require full setup for every hook repair, or repair the hook separately when
+  the status line was declined. Stop the plan on an unreadable hook file, or report the
+  inspection error and show the verified steps.
+- **Decision:** For configured Claude, agy and Grok with a declined status line, install
+  repairs the managed question hook directly. Other configured families with a missing
+  or outdated hook get a setup step. The plan reports unreadable hook settings in
+  `question_hook_notes` without suppressing other checks.
+- **Reason and scope:** Keep the decline in effect and retain useful plan steps when the
+  hook alone cannot be read. The hook editor still refuses symlinks. Uninstall removes
+  the Antigravity question-only entry when it matches the entry that repair wrote.
+- **Status:** Implemented in #963.
 
 **Network dashboard (DASHBOARD-LAN-624):** `koinon install --dashboard-address HOST:PORT`
 records the optional HTTPS listener. HOST is a local non-loopback IP or an FQDN that resolves
@@ -1512,3 +1531,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
 | 2026-12-11 | Decision 7: record the official feedback survey opt-outs and the maintainer's "approved" verdict on revision 2 leaving the opt-outs in place on uninstall (#1011) |
 | 2026-12-14 | Decision 4: record Robert Capps's approval keeping `koinon fix-loop` out of Claude's default Bash allow rules (`ClaudeCommands` / `docs/PERMISSIONS.md`) because agents use the `fix_loop` MCP tool and a wildcard Bash rule would auto-allow `release` (#1043) |
+| 2026-12-30 | Decision 4 records question-hook repair with declined status lines and advisory plan notes (#963). |

@@ -4261,11 +4261,18 @@ at a terminal also reports `review`, one entry per family with
 agy or Grok family (`current`, `needed`, `declined`, `changed` or `skipped`; when it cannot be
 read, `status_line_error` says why), `survey` for a configured Claude or agy family
 (`opt_out_set` or `opt_out_needed`; when it cannot be read, `survey_error` says why; #1011),
+`question_hook_needed: true` for a configured Claude, Codex, agy or Grok family with a missing
+or outdated question hook, `question_hook_error` when its hook settings cannot be inspected,
 and `permissions` for each family that is set up. A family whose `status_line` is `needed` and
 that the install does not set up gets its status line set up, and an `agents` entry with
 `status_line` and `changed` (#631); likewise, a configured Claude or agy family whose
 official feedback survey opt-out is `opt_out_needed` gets only that opt-out completed without
-changing a declined status line (#1011). For a family that got the permission question, its `review` and `agents` entries
+changing a declined status line (#1011). For Claude, agy or Grok with a declined status line,
+install repairs a missing or outdated question hook directly and reports the change in
+`agents[].changed`. An unsuccessful repair is an `agents` diagnostic with `ok: false` and `note`.
+The install plan reports unreadable hook settings in optional `question_hook_notes`, each
+with `family` and `note`, and continues its other checks (#963, PDR 003 Decision 4).
+For a family that got the permission question, its `review` and `agents` entries
 report `permissions` after the question, as `koinon setup` does, and a yes also lists the rules
 in its `agents` entry's `changed`.
 

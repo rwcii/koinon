@@ -32,10 +32,11 @@ reports each family's opt-out state and does not fail because an opt-out is abse
 ## Adding the rules at install
 
 `koinon install` on a terminal (standard input and standard error are terminals) first lists
-each family: its CLI on `PATH`, whether the Koinon server is set up for this binary, and the
-state of its permission rules. It asks
-to set up each installed family that is not set up; `--agent FAMILY` sets one up without the
-question. For each family that is set up, it shows the missing rules of the sections below and
+each family: its CLI on `PATH`, whether the Koinon server is set up for this binary, and
+the state of its question hook and permission rules. It offers setup for each unconfigured
+installed family and for configured families with a missing or outdated question hook.
+For a configured family with a declined status line, install repairs the hook directly.
+`--agent FAMILY` sets up the named family without asking. For each family that is set up, it shows the missing rules of the sections below and
 the file, and asks to add them. An empty answer or `y` is yes. A yes appends the rules and keeps
 every other setting; `koinon setup FAMILY` on a terminal asks the same question.
 

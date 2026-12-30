@@ -132,10 +132,11 @@ func removeAgyHook(o Options, report *Report) error {
 		root = filepath.Join(home, ".gemini", "config")
 	}
 	current, old := agyHookEntry(o.Binary), agyStopOnlyEntry(o.Binary)
+	questionOnly := mustJSON(map[string]any{"PreToolUse": []json.RawMessage{agyAsk.group(o.Binary)}})
 	path := filepath.Join(root, "hooks.json")
 	changed, err := editObject(path, func(members []member) ([]member, bool) {
 		for i, m := range members {
-			if m.key == serverName && (sameJSON(m.value, current) || sameJSON(m.value, old)) {
+			if m.key == serverName && (sameJSON(m.value, current) || sameJSON(m.value, old) || sameJSON(m.value, questionOnly)) {
 				return append(members[:i:i], members[i+1:]...), true
 			}
 		}

@@ -248,10 +248,11 @@ names the running binary, or the formula's opt path for a Homebrew binary, and r
    `brew upgrade`.
 8. Each agent family whose CLI is on `PATH` without the koinon server for the installed binary,
    each configured Claude, agy or Grok family whose status line is missing or out of date
-   (#631), and each configured Claude or agy family whose official feedback survey opt-out
-   is not set (#1011, skipped for agy when its config directory is absent): `koinon setup FAMILY
-   --binary <prefix>/bin/koinon` (or `koinon install` when only the survey opt-out is needed and
-   the status line is `declined`, so the declined status line stays declined).
+   (#631), each configured Claude, Codex, agy or Grok family with a missing or outdated
+   question hook (#963), and each configured Claude or agy family whose official feedback
+   survey opt-out is unset (#1011, skipped for agy when its config directory is absent):
+   `koinon setup FAMILY --binary <prefix>/bin/koinon`. For a configured family with a declined
+   status line, the plan gives `koinon install` for question-hook or survey opt-out repair.
 
 The port is not in the plan; a change is optional (Port, below). When a check cannot finish,
 for example when the daemon does not answer, a daemon of an earlier release does not report the
@@ -264,10 +265,11 @@ agents (#745): `ok`, `current` (true exactly when `steps` is empty), `steps` (ea
 `command` and its `reasons`), and optional advisory fields `permissions_missing` (configured
 families missing recommended permission rules, #937), `permission_notes` (per-family
 diagnostics when a permission rules file could not be inspected, each with `family` and `note`),
-and `survey_notes` (per-family diagnostics when a configured family's feedback survey opt-out
-could not be inspected or edited while its status-line check still succeeded, #1011; when the
-shared settings file itself cannot be read for an active status line, the status-line check
-still stops the plan with `agent_unreadable`).
+`survey_notes` (per-family diagnostics when a configured family's feedback survey opt-out
+could not be inspected or edited, #1011), and `question_hook_notes` (per-family diagnostics
+when question-hook settings are unreadable, #963). Each note leaves the other plan steps
+available. If an active status-line check cannot read its settings, the check still stops
+the plan with `agent_unreadable`.
 Each reason has a `code`: `python_install`, `not_installed`,
 `binary_differs`, `homebrew_link_differs`, `no_current_daemon` (no service manager and no daemon
 of this release answers), `entry_needs_install` (one for each entry, with `kind`
@@ -278,13 +280,13 @@ question hook in a configured Claude, Codex, Grok or Antigravity family, the pla
 `koinon setup FAMILY --binary BINARY`, or `koinon install` when the status line was declined.
 Interactive install offers setup for the configured family with a missing or outdated hook.
 When the status line was declined, install updates the question hook directly and preserves
-that choice. An unreadable question hook stops the plan with `agent_unreadable`.
-As in the text form, an install or upgrade step for
-daemon/binary/skill checks comes alone, so the reasons are those of the checks that the plan
-reached; a `koinon install` step for `survey_opt_out_needed` on a declined status line
-can appear alongside secret or other setup steps. In the text form, `permissions_missing`,
-`permission_notes` and `survey_notes` are printed as advisory `Note:` lines on standard error so stdout stays
-command-only. A check that cannot finish gives the same error, and no
+that choice. The `question_hook_notes` diagnostic reports unreadable hook settings without
+suppressing other plan steps. An install or upgrade step for daemon, binary or skill checks
+comes alone and lists the reasons from the checks that the plan reached. A `koinon install`
+step for `question_hook_needed` or `survey_opt_out_needed` on a declined status line can
+appear alongside secret or other setup steps. In the text form, `permissions_missing`,
+`permission_notes`, `survey_notes` and `question_hook_notes` are printed as advisory `Note:`
+lines on standard error so stdout stays command-only. A check that cannot finish gives the same error, and no
 plan. The text form stays the one for people and the Homebrew caveats.
 
 ### Port
@@ -940,17 +942,18 @@ again. In Grok's TOML file, restore only the saved fields of `[ui.status_line]`.
 wrapper, follow the removal, enable and setup sequence above. The check itself leaves the
 settings and status-line records unchanged.
 
-`koinon install` also completes the status line (Claude, agy, Grok) and the official feedback
-survey opt-out (Claude, agy) of a family that an earlier setup configured, when missing or out
-of date.
-Status-line completion changes only the status line and leaves any entry you removed with
-`--remove-status-line` or edited as it is; survey opt-out completion changes only the opt-out
-without re-enabling a declined status line (#1011). The family's `agents` entry reports the
-change; a settings file that cannot be read is reported there, and the install goes on.
-`koinon install --plan` names `koinon setup FAMILY --binary BINARY` (or `koinon install` when
-only the survey opt-out is needed and the status line is `declined`) for such a family, so the
-Homebrew text after `brew upgrade` shows it (AGY-STATUSLINE-631 in PDR 003, Decision 4;
-Decision 7).
+`koinon install` completes missing or outdated status lines for configured Claude, agy and
+Grok, and sets the official feedback survey opt-out for Claude and agy. Status-line completion
+preserves wrappers you edited or removed with `--remove-status-line`. When a configured
+family has a declined status line, install completes its missing or outdated question hook
+directly and leaves the status line declined. Survey opt-out completion also preserves that
+choice. The `agents` report lists changes or reports a settings error while install proceeds
+(PDR 003, Decisions 4 and 7).
+
+The plan names `koinon setup FAMILY --binary BINARY` for discovered setup work and
+`koinon install` for a question-hook or survey opt-out repair with a declined status line.
+Unreadable question-hook settings produce an advisory note. A managed settings link is
+left alone so the person can check the source that owns it (#963).
 
 `koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
 and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered

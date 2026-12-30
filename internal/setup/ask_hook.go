@@ -94,7 +94,7 @@ func questionHookSettings(o Options) (askHook, string, error) {
 // CompleteQuestionHook repairs a configured family's question hook when its status
 // line was declined and full setup would enable it again.
 func CompleteQuestionHook(ctx context.Context, o Options) (Report, bool, error) {
-	report := Report{OK: true, Family: o.Family}
+	report := Report{OK: true, Family: o.Family, Changed: []string{}, Unchanged: []string{}}
 	line, supported := familyStatusLine(o, o.StateDir, true)
 	if !supported || !filepath.IsAbs(o.Binary) || o.StateDir == "" {
 		return report, false, nil
@@ -111,7 +111,7 @@ func CompleteQuestionHook(ctx context.Context, o Options) (Report, bool, error) 
 		return report, false, err
 	}
 	if configured, err := serverConfigured(ctx, o, cli); err != nil || !configured {
-		return report, false, err
+		return report, false, nil
 	}
 	report.CLI = cli
 	hook, path, err := questionHookSettings(o)

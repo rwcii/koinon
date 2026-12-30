@@ -111,6 +111,69 @@ func TestInstallRepairsQuestionHookWithDeclinedStatusLine(t *testing.T) {
 	}
 }
 
+func TestUninstallRemovesCompletedAgyQuestionHook(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, "systemd")
+	e.o.CompleteStatusLine = nil
+	e.o.CompleteQuestionHook = nil
+	binary := Binary(e.o.Prefix)
+	cliDir := t.TempDir()
+	t.Setenv("PATH", cliDir)
+	listing := "koinon stdio enabled " + binary + " mcp"
+	cli := "#!/bin/sh\nprintf '%s\\n' " + setup.ShellWord(listing) + "\n"
+	if err := os.WriteFile(filepath.Join(cliDir, "agy"), []byte(cli), 0700); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(filepath.Dir(e.o.AgyRoot), "antigravity-cli", "settings.json")
+	hooks := filepath.Join(e.o.AgyRoot, "hooks.json")
+	for _, dir := range []string{filepath.Dir(settings), e.o.AgyRoot} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(settings, []byte(`{"theme":"dark"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const unrelated = `{"Stop":[]}`
+	if err := os.WriteFile(hooks, []byte(`{"another":`+unrelated+`}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setup.AgyStatusLine(binary, e.o.StateDir, settings, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setup.AgyStatusLine(binary, e.o.StateDir, settings, true); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := Install(ctx, e.o); err != nil || !report.OK || len(e.setups) != 0 {
+		t.Fatalf("install %+v, setup calls %q: %v", report, e.setups, err)
+	}
+	o := setup.Options{Family: "agy", Binary: binary, StateDir: e.o.StateDir, AgyRoot: e.o.AgyRoot}
+	if in := setup.Inspect(ctx, o); !in.Configured || in.QuestionHookNeeded ||
+		in.QuestionHookError != "" || in.StatusLine != setup.StatusLineDeclined {
+		t.Fatalf("inspection after install: %+v", in)
+	}
+	e.o.Agents = []string{"agy"}
+	e.o.Remove = func(ctx context.Context, options setup.Options) (setup.Report, error) {
+		options.AgyRoot = e.o.AgyRoot
+		return setup.Remove(ctx, options)
+	}
+	if report, err := Uninstall(ctx, e.o); err != nil || !report.OK {
+		t.Fatalf("uninstall %+v: %v", report, err)
+	}
+	data, err := os.ReadFile(hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]map[string][]json.RawMessage
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	other := config["another"]
+	if len(config) != 1 || len(other) != 1 || other["Stop"] == nil || len(other["Stop"]) != 0 {
+		t.Fatalf("question hook remained or other settings changed: %s", data)
+	}
+}
+
 func TestInstallCompletesSurveyOptOuts(t *testing.T) {
 	e := newEnv(t, "systemd")
 	e.o.Agents = []string{"claude"}
