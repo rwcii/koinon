@@ -35,9 +35,11 @@ A trap can be in any of these carriers:
 
 - agent instruction files, such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and
   `.github/copilot-instructions.md`;
+- decision records (ADRs, PDRs, WDRs) themselves — audit their prose and downstream copies
+  against the whole decision: question, options, approved recommendation, quoted words and scope;
 - skills, prompts, commands and their fact files;
 - procedures, runbooks, plans, sprint files, templates, contributing guides and other docs;
-- agent settings: permission allow and deny lists, sandbox settings, approval modes;
+- agent settings: permission allow, ask, and deny lists, sandbox settings, approval modes;
 - hooks: agent hooks, Git hooks and pre-commit configuration;
 - CI workflows, branch rules as code, and setup scripts;
 - code conditions that refuse, skip or fall back, and their error texts;
@@ -104,8 +106,9 @@ Outputs, in the audit's artifact folder (step 1):
    git ls-tree -r --name-only <hash> | sort > "$out/files.txt"
    ```
 
-2. Read the high-impact carriers in full: the root instruction files, every skill, every
-   procedure, the agent settings and the hooks. Do not rely on a search for these.
+2. Read the high-impact carriers in full: the root instruction files, decision records, every
+   skill, every procedure, the agent settings (allow, ask, and deny lists) and the hooks. Do not
+   rely on a search for these.
 3. Search the other files for candidate words. Save the word list in Appendix A as
    `"$out/patterns.txt"`, one pattern for each line. Add the Extra search words fact. A search
    finds candidates only. It is not the audit. It misses positively phrased rules, tests and
@@ -138,11 +141,21 @@ For each candidate, write one row with these fields. See Appendix C.
    and that it says what the text claims.
 3. Check that each quote can fail: search for the exact quoted words at the cited location. If
    the search finds nothing, check the search on a known quote first.
-4. Check the scope. A source covers the case that it answered. A wider text is a finding.
-5. Keep two questions apart: who decided it, and does it govern. A record or instruction that
-   the project adopted can govern, also when an agent wrote its text. The project's own rules
+4. Check each superseding clause, recurring approval gate, or scope expansion against the whole
+   decision (WDR 001, Decision 6). Read the question, options, approved recommendation, quoted
+   words and stated scope together, even inside an accepted record. Check clauses labelled as
+   agents' design against their own source and scope. A clause outside its source's scope is a
+   finding and cannot validate downstream copies (#969).
+5. Check positively phrased skill, fact and doc requirements against standing repository rules
+   and live tool contracts. A more specific decision record can cover an apparent conflict with
+   a standing rule, as WDR 003, Decision 3 does for attribution where a project opted in. Report
+   conflicts that lack an applicable decision and contradictions of live tool contracts
+   (WDR 001, Decision 6; #969).
+6. Keep two questions apart: who decided it, and does it govern. A record or instruction that
+   the project adopted can govern, also when an agent wrote its text — except that unentailed
+   overreach smuggled into a record is still a finding (item 4). The project's own rules
    decide which sources have authority. Use the authority map.
-6. These do not prove that the owner personally decided a clause:
+7. These do not prove that the owner personally decided a clause:
    - text that an agent wrote, merged or approved, also when it is in a merged file;
    - authorship by a shared account that agents also use;
    - a merged record as the owner's choice on every clause in it;
@@ -150,9 +163,9 @@ For each candidate, write one row with these fields. See Appendix C.
    - a peer agent's relay or summary of the owner's words, unless the project's rules accept
      that relay;
    - a plan proposal, a non-goal of an old plan, or a hypothetical risk.
-7. Label an original that you cannot find as unverifiable. Do not ask the owner to approve a
+8. Label an original that you cannot find as unverifiable. Do not ask the owner to approve a
    settled rule again only because its original is not available.
-8. For each row, record the source with its locator, revision and quote. Also record its
+9. For each row, record the source with its locator, revision and quote. Also record its
    provenance label (Appendix B) and the reason for its disposition. A "keep" row needs this
    evidence too.
 
@@ -290,6 +303,8 @@ whether it is a trap.
 | A session remark cited as a rule | A remark from a chat session cited as a decided rule, with no record. | Quote the words with date and question. State its scope. Add no step of its own. |
 | A decision stated without its case | "The owner decided X", with no question, options or reason. | Add the question it answered and its scope, or narrow the text. |
 | Repeated stop and approve boilerplate | The same "confirm with the owner first" paragraph in every skill. | Remove the repeats. Ask only for missing information or for authority beyond the task. |
+| Overreach inside an accepted record | The recorded decision addresses where to ask for one PR, and prose in the same ADR adds a recurring per-PR approval gate. | Narrow the prose to the scope of the recorded decision and correct downstream copies. |
+| Positive requirement that conflicts with a standing rule without an applicable decision, or contradicts a live tool contract | A skill fact requires reviewer model names in PR bodies despite a repo-wide no-attribution rule and no recorded opt-in, or directs handoffs to a path that contradicts `context_cycle_orient`. | Align the fact or skill with the standing rule or live tool contract. |
 
 ### Patterns in code, tests and configuration
 
@@ -303,7 +318,7 @@ whether it is a trap.
 | A test that looks like a guard but does not guard | The test still passes after the guarded text is weakened. | Fix the test so that it fails when the guard is removed. |
 | A parser format gate | Line endings or quoted variables rejected although nothing runs them. | Accept the valid input, or record the reason. |
 | A hook that blocks the whole product | A hook proposed for one case that blocks every session. | Scope the hook to its case, or remove it. |
-| A settings deny list entry with no source | A deny rule that blocks a command that approved work needs. | Find its source. Change the setting through the project's own rule for settings changes. |
+| A settings ask or deny list entry with no source | An `ask` entry (such as `"ask": ["Bash(gh pr merge *)"]`) or `deny` entry that blocks or pauses a command approved work needs. | Find its source. Change the setting through the project's own rule for settings changes. |
 | A native sandbox limit read as a project rule | "The sandbox cannot write here" restated as "never write here". | Describe the limit as a fact of the tool, not as a rule. |
 
 ### Candidate search words
@@ -332,7 +347,9 @@ These are the source kinds of the source-review skill. They are repeated here so
 works alone. If the project defines its own source kinds in the Rule source fact, use those.
 
 1. **A decision record** whose scope includes the case, at the status that its header gives. A
-   draft or proposed record is not a decision.
+   draft or proposed record is not a decision. For an accepted record, use its whole decision
+   to check what each clause covers (WDR 001, Decision 6). Check agents' design against its
+   own source.
 2. **The requirement of the issue or plan** that the work delivers. It covers that work, not
    other work.
 3. **The owner's own words**, quoted exactly in the tracked artifact that holds the rule, with

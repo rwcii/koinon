@@ -85,8 +85,7 @@ const (
 	terminalCycleRetention = 30 * 24 * time.Hour
 	cycleReadyWait         = 15 * time.Minute
 	cycleReceiptWait       = 2 * time.Minute
-	// cyclePickupWait is the successor's time for its pickup report in waiting_pickup: the
-	// maintainer's decision board item PICKUP-WAIT-525 (#525).
+	// PDR 006, Decision 3 sets the pickup wait.
 	cyclePickupWait     = 5 * time.Minute
 	cyclePromptWait     = 10 * time.Minute
 	cycleCompactConfirm = 10 * time.Minute

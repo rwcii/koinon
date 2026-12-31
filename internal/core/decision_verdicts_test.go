@@ -594,7 +594,7 @@ func TestDecisionDeepArchiveCrashAndEdit(t *testing.T) {
 	})
 }
 
-// Approve, Decline and Dismiss are dashboard actions behind the login, Host, Origin and CSRF
+// Approve and Acknowledge are dashboard actions behind the login, Host, Origin and CSRF
 // checks, on the revision the page showed.
 func TestDecisionVerdictDashboardActions(t *testing.T) {
 	parallelTest(t)

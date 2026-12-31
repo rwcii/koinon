@@ -324,8 +324,7 @@ func TestDashboardPairRevokedByDisableOrSecretChange(t *testing.T) {
 	}
 }
 
-// A remote session cannot issue a sign-in code: a chain of codes would renew it past
-// its seven-day limit and fill the login table without the secret.
+// A remote session cannot issue a sign-in code.
 func TestDashboardPairRemoteSessionCannotIssue(t *testing.T) {
 	parallelTest(t)
 	d, _, _, h, origin := pairFixture(t)

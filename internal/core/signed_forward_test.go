@@ -481,15 +481,43 @@ func TestSignedForwardQuietWait(t *testing.T) {
 	if elapsed := time.Since(started); len(quiet["changed"].([]any)) != 0 || elapsed < 19*time.Second {
 		t.Fatalf("quiet wait after %v: %v", elapsed, quiet)
 	}
-	// A request that ends ends its forwarded wait (review C2-F4).
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	started = time.Now()
-	status, body := answerOf(t, a.d, ctx, f.envelope("changes", map[string]any{"versions": versions, "wait_seconds": int64(20)}, f.request(), time.Now().Unix(), nil))
-	if elapsed := time.Since(started); elapsed > 5*time.Second {
-		t.Fatalf("cancelled wait answered after %v: %d %s", elapsed, status, body)
+	reached := make(chan struct{})
+	var reachedOnce sync.Once
+	b.d.link.mu.Lock()
+	b.d.link.hook = func(point string) error {
+		if point == "maintainer-before-read" {
+			reachedOnce.Do(func() { close(reached) })
+		}
+		return nil
 	}
-	wantAnswer(t, "cancelled wait", status, body, 409, "outcome_unknown")
+	b.d.link.mu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	type response struct {
+		status int
+		body   string
+	}
+	done := make(chan response, 1)
+	request := f.envelope("changes", map[string]any{"versions": versions, "wait_seconds": int64(20)}, f.request(), time.Now().Unix(), nil)
+	go func() {
+		status, body := answerOf(t, a.d, ctx, request)
+		done <- response{status, body}
+	}()
+	select {
+	case <-reached:
+		cancel()
+	case r := <-done:
+		t.Fatalf("forwarded wait answered before reaching the target: %d %s", r.status, r.body)
+	case <-time.After(15 * time.Second):
+		t.Fatal("forwarded wait did not reach the target")
+	}
+	select {
+	case r := <-done:
+		wantAnswer(t, "cancelled wait", r.status, r.body, 409, "outcome_unknown")
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancelled wait did not answer promptly")
+	}
 }
 
 // C2-F2: a maintainer-ok reply that is not a route's answer leaves the outcome unknown.

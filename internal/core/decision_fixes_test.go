@@ -168,8 +168,7 @@ func TestDecisionSchema42ReplayReturnsTheFirstResult(t *testing.T) {
 	}
 }
 
-// TestDecisionHiddenCommandBlocksOnlyApprove: a hidden command keeps Approve away, and
-// Decline and Dismiss still archive the item.
+// A hidden command blocks approval. Decline and Acknowledge still archive their items.
 func TestDecisionHiddenCommandBlocksOnlyApprove(t *testing.T) {
 	parallelTest(t)
 	f := newVerdictFixture(t)

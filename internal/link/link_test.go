@@ -337,7 +337,7 @@ func TestFrameLimits(t *testing.T) {
 		if err := WriteFrame(&buf, over); !errors.Is(err, ErrFrameTooLarge) {
 			t.Fatalf("%s over the bound: %v", op, err)
 		}
-		// The bound is on the encoded JSON: '<' becomes <, six bytes.
+		// The bound is on encoded JSON, where '<' becomes the six-byte escape \u003c.
 		escaped := sized(op, MaxMaintainerFrameBytes/2, "<")
 		if err := WriteFrame(&buf, escaped); !errors.Is(err, ErrFrameTooLarge) {
 			t.Fatalf("%s with HTML escaping: %v", op, err)

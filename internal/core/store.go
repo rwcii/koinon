@@ -1160,8 +1160,8 @@ func referenceCatalog(version int) ([]string, error) {
 	return want, nil
 }
 
-// maintainerKey is the built-in session of the maintainer (sprint chunk 09). Only the
-// dashboard acts as it; validKey refuses it, so no /v1/ caller can.
+// maintainerKey is the built-in session used by the authenticated dashboard and
+// maintainer MCP dispatcher. validKey rejects it as a native agent identity.
 var maintainerKey = Key{Family: "maintainer", ID: "maintainer"}
 
 func validKey(family, id string) bool {

@@ -4,4 +4,5 @@
 # cleanup mode follows, so it reads every line that a commit can keep: comment lines and a
 # scissors line with the text below it too. A commit --verbose whose staged diff holds a
 # verdict ID is refused as well; commit without --verbose.
-sh "$(git rev-parse --show-toplevel)/scripts/decision-citations.sh" < "$1"
+[ -s "$1" ] || exit 0
+sh "$(git rev-parse --show-toplevel)/scripts/decision-citations.sh" --stdin < "$1"

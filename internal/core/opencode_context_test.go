@@ -432,8 +432,8 @@ func TestOpenCodeContextRoundBounded(t *testing.T) {
 	}
 }
 
-// Until the cycle adapter exists, a reading at the threshold admits nothing and changes no
-// context setting: the mode stays as it is, and Enable is refused.
+// This fixture lacks the cycle admission evidence. Enable is refused and a reading
+// at the threshold leaves the context settings unchanged.
 func TestOpenCodeContextObserveOnly(t *testing.T) {
 	ctx := context.Background()
 	s, f, _, register := openCodeRound(t)
