@@ -333,10 +333,6 @@ func deepSeekUsageTime(ctx context.Context, client *deepSeekClient, id string, a
 	return 0, 0, errDeepSeekContext
 }
 
-// deepSeekContextRound reads up to maxObservedSessions active DeepSeek sessions with
-// harness targets, at most deepSeekContextWorkers at a time. It records changed
-// readings and refreshes unchanged readings once a minute. A failed read records
-// nothing and ends the earlier reading's proof.
 func (s *Store) deepSeekContextRound(ctx context.Context) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id,wake_target FROM sessions WHERE family='deepseek' AND retired_at=0 AND expires_at>?`, s.now().UnixMilli())
 	if err != nil {

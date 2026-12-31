@@ -205,10 +205,6 @@ type openCodeContextState struct {
 	sent map[Key]openCodeSent
 }
 
-// openCodeContextRound reads up to maxObservedSessions active launched OpenCode sessions,
-// at most openCodeContextWorkers at a time. It records changed readings and refreshes
-// unchanged readings once a minute. A failed read records nothing and ends the earlier
-// reading's proof.
 func (s *Store) openCodeContextRound(ctx context.Context) {
 	now := s.now()
 	rows, err := s.db.QueryContext(ctx, `SELECT id,wake_target FROM sessions WHERE family='opencode' AND retired_at=0 AND expires_at>?`, now.UnixMilli())
