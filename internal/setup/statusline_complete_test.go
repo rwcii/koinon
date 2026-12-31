@@ -143,6 +143,32 @@ func TestCompleteQuestionHookSkipsUnverifiedFamily(t *testing.T) {
 	}
 }
 
+func TestCompleteQuestionHookLeavesCorruptStatusLineRecordToStatusCheck(t *testing.T) {
+	ctx := context.Background()
+	o := olderAgySetup(t, `{"theme":"dark"}`)
+	if err := os.MkdirAll(o.StateDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(o.StateDir, "agy-statusline.json"), []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ran, err := CompleteStatusLine(ctx, o); err == nil || ran {
+		t.Fatalf("expected status-line record error: ran %v, err %v", ran, err)
+	}
+	for _, configured := range []bool{true, false} {
+		if !configured {
+			o.CLI = filepath.Join(t.TempDir(), "agy")
+			if err := os.WriteFile(o.CLI, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		report, ran, err := CompleteQuestionHook(ctx, o)
+		if err != nil || ran || !report.OK || len(report.Changed) != 0 {
+			t.Fatalf("configured=%v: complete %+v, ran %v, err %v", configured, report, ran, err)
+		}
+	}
+}
+
 // Completion sets the status line up for an older setup, writes nothing in its state check,
 // and leaves a declined record, an edited wrapper, a missing directory and an unconfigured
 // family alone; an explicit setup after removal sets it up again (#631).

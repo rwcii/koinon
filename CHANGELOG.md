@@ -5,7 +5,7 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- Decision-citation checks require explicit `--stdin` input and report an error when input is missing (#943).
+- Decision-citation checks require the explicit `--stdin` option (#943).
 - Review checkout cleanup treats blank-only lsof stderr as a scan error (#945).
 - Install plans and interactive install identify missing or outdated question hooks for already
   configured Claude, Codex, Grok and Antigravity families. Install repairs the question hook

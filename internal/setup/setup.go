@@ -534,17 +534,36 @@ func agyHook(o Options, report *Report) error {
 	if err != nil {
 		return err
 	}
-	entry := agyHookEntry(o.Binary)
-	changed, err := mergeKey(path, serverName, entry)
+	want := agyStopHook(o.Binary)
+	changed, err := editEventHooks(path, serverName, "Stop", true, func(groups []json.RawMessage) ([]json.RawMessage, bool) {
+		if len(groups) == 0 {
+			return []json.RawMessage{want}, true
+		}
+		changed := false
+		result := make([]json.RawMessage, 0, len(groups))
+		found := false
+		for _, group := range groups {
+			if !managedAgyStopHook(group) {
+				result = append(result, group)
+				continue
+			}
+			if !found {
+				result = append(result, want)
+			}
+			changed = changed || found || !sameJSON(group, want)
+			found = true
+		}
+		return result, changed
+	})
 	if err != nil {
 		return fmt.Errorf("agy hooks: %w", err)
 	}
 	if changed {
-		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
+		report.Changed = append(report.Changed, "agy Stop hook in "+path)
 	} else {
-		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path)
+		report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path)
 	}
-	return nil
+	return agyAsk.install(o.Binary, path, "agy", report)
 }
 
 // openCodeIdentityOnlyPluginSource is the earlier identity-only plugin written before #957
@@ -765,75 +784,6 @@ func openCodePlugin(o Options, report *Report) error {
 	}
 	report.Changed = append(report.Changed, "OpenCode Koinon plugin "+path)
 	return nil
-}
-
-// mergeKey sets one top-level key of a JSON object file and keeps every other key, its
-// order and its value text. It reports whether the file changed.
-func mergeKey(path, key string, value json.RawMessage) (bool, error) {
-	data, err := os.ReadFile(path)
-	mode := os.FileMode(0600)
-	if errors.Is(err, os.ErrNotExist) {
-		data = []byte("{}")
-	} else if err != nil {
-		return false, err
-	} else if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
-		return false, errors.New("not a JSON object; left unchanged")
-	}
-	type member struct {
-		key   string
-		value json.RawMessage
-	}
-	var members []member
-	found := false
-	for dec.More() {
-		token, err := dec.Token()
-		if err != nil {
-			return false, errors.New("invalid JSON; left unchanged")
-		}
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return false, errors.New("invalid JSON; left unchanged")
-		}
-		name := token.(string)
-		if name == key {
-			var a, b any
-			json.Unmarshal(raw, &a)
-			json.Unmarshal(value, &b)
-			if fmt.Sprint(a) == fmt.Sprint(b) {
-				return false, nil
-			}
-			raw, found = value, true
-		}
-		members = append(members, member{name, raw})
-	}
-	if _, err := dec.Token(); err != nil {
-		return false, errors.New("invalid JSON; left unchanged")
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return false, errors.New("trailing data; left unchanged")
-	}
-	if !found {
-		members = append(members, member{key, value})
-	}
-	var out bytes.Buffer
-	out.WriteString("{\n")
-	for i, m := range members {
-		name, _ := json.Marshal(m.key)
-		fmt.Fprintf(&out, "  %s: %s", name, m.value)
-		if i < len(members)-1 {
-			out.WriteString(",")
-		}
-		out.WriteString("\n")
-	}
-	out.WriteString("}\n")
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return false, err
-	}
-	return true, writeFile(path, out.Bytes(), mode)
 }
 
 // writeFile replaces a file through a synced temporary file in the same directory.

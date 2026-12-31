@@ -215,8 +215,10 @@ func TestUninstallRemovesCompletedAgyQuestionHook(t *testing.T) {
 		options.AgyRoot = e.o.AgyRoot
 		return setup.Remove(ctx, options)
 	}
-	if report, err := Uninstall(ctx, e.o); err != nil || !report.OK {
-		t.Fatalf("uninstall %+v: %v", report, err)
+	uninstalled, err := Uninstall(ctx, e.o)
+	if err != nil || !uninstalled.OK || len(uninstalled.Agents) != 1 ||
+		!slices.Contains(uninstalled.Agents[0].Changed, "agy question hook in "+hooks) {
+		t.Fatalf("uninstall %+v: %v", uninstalled, err)
 	}
 	data, err := os.ReadFile(hooks)
 	if err != nil {
@@ -229,6 +231,50 @@ func TestUninstallRemovesCompletedAgyQuestionHook(t *testing.T) {
 	other := config["another"]
 	if len(config) != 1 || len(other) != 1 || other["Stop"] == nil || len(other["Stop"]) != 0 {
 		t.Fatalf("question hook remained or other settings changed: %s", data)
+	}
+}
+
+func TestUninstallContinuesWithSymlinkedAgyHooks(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, "systemd")
+	t.Setenv("PATH", t.TempDir())
+	if r, err := Install(ctx, e.o); err != nil || !r.OK {
+		t.Fatalf("install %+v: %v", r, err)
+	}
+	target := filepath.Join(t.TempDir(), "hooks.json")
+	const contents = `{"custom":{"Stop":[]}}`
+	if err := os.WriteFile(target, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.o.AgyRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(e.o.AgyRoot, "hooks.json")
+	if err := os.Symlink(target, hooks); err != nil {
+		t.Fatal(err)
+	}
+	e.o.Agents = []string{"agy"}
+	e.o.Remove = func(ctx context.Context, o setup.Options) (setup.Report, error) {
+		o.AgyRoot = e.o.AgyRoot
+		return setup.Remove(ctx, o)
+	}
+	report, err := Uninstall(ctx, e.o)
+	if err != nil || !report.OK || report.Service != "removed" || report.BinaryResult != "removed" {
+		t.Fatalf("uninstall %+v: %v", report, err)
+	}
+	if len(report.Agents) != 1 || !slices.ContainsFunc(report.Agents[0].Unchanged, func(line string) bool {
+		return strings.HasPrefix(line, "agy hooks in "+hooks+" (settings_symlink:")
+	}) {
+		t.Fatalf("missing skipped hooks report: %+v", report.Agents)
+	}
+	if _, err := os.Stat(report.Artifact); !os.IsNotExist(err) {
+		t.Fatalf("daemon service artifact remains: %v", err)
+	}
+	if link, err := os.Readlink(hooks); err != nil || link != target {
+		t.Fatalf("hook link = %q, %v", link, err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != contents {
+		t.Fatalf("hook target = %q, %v", data, err)
 	}
 }
 

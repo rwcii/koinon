@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -307,7 +308,7 @@ func TestAgyHookEntryKeepsStopAndRemovesOldForm(t *testing.T) {
 	}
 }
 
-func TestRemoveAgyQuestionHookPreservesEditedStop(t *testing.T) {
+func TestAgyQuestionHookSetupAndRemovalPreserveEditedStop(t *testing.T) {
 	o := Options{Binary: "/opt/koinon/bin/koinon", AgyRoot: t.TempDir()}
 	path := filepath.Join(o.AgyRoot, "hooks.json")
 	stop := strings.Replace(string(agyStopOnlyEntry(o.Binary)), `"timeout":10`, `"timeout":30`, 1)
@@ -315,17 +316,29 @@ func TestRemoveAgyQuestionHookPreservesEditedStop(t *testing.T) {
 		t.Fatalf("fixture has no edited Stop timeout: %s", stop)
 	}
 	user := `{"matcher":"run_command","hooks":[{"type":"command","command":"gate.sh"}]}`
-	entry := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `,` + string(agyAsk.group(o.Binary)) + `]}`
-	if err := os.WriteFile(path, []byte(`{"koinon":`+entry+`}`), 0600); err != nil {
+	before := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `]}`
+	if err := os.WriteFile(path, []byte(`{"koinon":`+before+`}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+
 	report := Report{}
-	if err := removeAgyHook(o, &report); err != nil || len(report.Changed) != 1 {
+	if err := agyHook(o, &report); err != nil {
+		t.Fatalf("repair: %+v %v", report, err)
+	}
+	after := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `,` + string(agyAsk.group(o.Binary)) + `]}`
+	data, err := os.ReadFile(path)
+	if err != nil || !sameJSON(data, json.RawMessage(`{"koinon":`+after+`}`)) {
+		t.Fatalf("after repair: %s, %v", data, err)
+	}
+
+	report = Report{}
+	if err := removeAgyHook(o, &report); err != nil ||
+		!slices.Equal(report.Changed, []string{"agy question hook in " + path}) ||
+		!slices.Equal(report.Unchanged, []string{"agy Stop hook in " + path + " (absent, or not the one setup wrote)"}) {
 		t.Fatalf("remove: %+v %v", report, err)
 	}
-	want := strings.TrimSuffix(stop, "}") + `,"PreToolUse":[` + user + `]}`
-	data, err := os.ReadFile(path)
-	if err != nil || !sameJSON(data, json.RawMessage(`{"koinon":`+want+`}`)) {
+	data, err = os.ReadFile(path)
+	if err != nil || !sameJSON(data, json.RawMessage(`{"koinon":`+before+`}`)) {
 		t.Fatalf("after removal: %s, %v", data, err)
 	}
 }

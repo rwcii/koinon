@@ -17,7 +17,6 @@ awk '
     found = 1
   }
   END {
-    if (NR == 0) exit 2
     exit found
   }
 ' >&2

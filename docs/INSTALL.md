@@ -801,9 +801,11 @@ such as enabling systemd lingering is a separate operation, outside `koinon inst
 
 Add the [recommended native permissions](PERMISSIONS.md) for each family. The file gives
 scoped examples, configuration locations and verified syntax checks. On a terminal,
-`koinon install` lists the agent families on the computer, asks to set up each installed family
-that is not set up, and offers to add each family's recommended permission rules after it shows
-them. Without a terminal it asks nothing, sets up the `--agent` families and adds no rule.
+`koinon install` lists the agent families on the computer and offers setup for unconfigured
+families and configured families with a missing or outdated question hook. A declined status
+line gets direct hook repair. An unreadable status line suppresses the setup offer and is
+reported while install proceeds. Install shows the recommended permission rules before asking to
+add them. Without a terminal it asks nothing, sets up the `--agent` families and adds no rule.
 Native hook trust and optional terminal operations remain separate. Read the installed family guide for the running version.
 
 `koinon setup FAMILY` installs the MCP entry through the selected agent's CLI. Families are
@@ -953,7 +955,8 @@ choice. The `agents` report lists changes or reports a settings error while inst
 The plan names `koinon setup FAMILY --binary BINARY` for discovered setup work and
 `koinon install` for a question-hook or survey opt-out repair with a declined status line.
 Unreadable question-hook settings produce an advisory note. A managed settings link is
-left alone so the person can check the source that owns it (#963).
+left alone so the person can check the source that owns it (#963). Antigravity uninstall reports
+an unreadable or symlinked hook file and continues removing the daemon.
 
 `koinon setup agy` keeps one `koinon` entry in `~/.gemini/config/hooks.json` with the Stop hook
 and a `PreToolUse` group for `ask_question`, `'BINARY' hook agy-ask` (#957). For the registered

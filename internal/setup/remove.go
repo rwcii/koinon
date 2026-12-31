@@ -123,33 +123,52 @@ func Remove(ctx context.Context, o Options) (Report, error) {
 }
 
 func removeAgyHook(o Options, report *Report) error {
-	root := o.AgyRoot
-	if root == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		root = filepath.Join(home, ".gemini", "config")
+	path, err := agyHooksFile(o)
+	if err != nil {
+		return err
+	}
+	settings := statusLine{settings: path, label: "agy hooks"}
+	raw, err := settings.readRaw()
+	if err != nil {
+		report.Unchanged = append(report.Unchanged, "agy hooks in "+path+" ("+err.Error()+")")
+		return nil
+	}
+	if raw == nil {
+		report.Unchanged = append(report.Unchanged, "agy Stop and question hooks in "+path+" (file absent)")
+		return nil
+	}
+	members, ok := decodeMembers(raw)
+	if !ok {
+		report.Unchanged = append(report.Unchanged, "agy hooks in "+path+" (invalid JSON object)")
+		return nil
 	}
 	current, old := agyHookEntry(o.Binary), agyStopOnlyEntry(o.Binary)
 	questionOnly := mustJSON(map[string]any{"PreToolUse": []json.RawMessage{agyAsk.group(o.Binary)}})
-	path := filepath.Join(root, "hooks.json")
-	changed, err := editObject(path, func(members []member) ([]member, bool) {
-		for i, m := range members {
-			if m.key == serverName && (sameJSON(m.value, current) || sameJSON(m.value, old) || sameJSON(m.value, questionOnly)) {
-				return append(members[:i:i], members[i+1:]...), true
-			}
+	if entry, at, found := memberValue(members, serverName); found {
+		var label string
+		switch {
+		case sameJSON(entry, current):
+			label = "agy Stop and question hooks"
+		case sameJSON(entry, old):
+			label = "agy Stop hook"
+		case sameJSON(entry, questionOnly):
+			label = "agy question hook"
 		}
-		return members, false
-	})
-	if err != nil {
-		return fmt.Errorf("agy hooks: %w", err)
+		if label != "" {
+			remaining := append(members[:at:at], members[at+1:]...)
+			if err := settings.writeRaw(raw, append(encodeMembers(remaining, ""), '\n')); err != nil {
+				report.Unchanged = append(report.Unchanged, label+" in "+path+" ("+err.Error()+")")
+			} else {
+				report.Changed = append(report.Changed, label+" in "+path)
+			}
+			return nil
+		}
 	}
-	if changed {
-		report.Changed = append(report.Changed, "agy Stop and question hooks in "+path)
-		return nil
+	report.Unchanged = append(report.Unchanged, "agy Stop hook in "+path+" (absent, or not the one setup wrote)")
+	if err := agyAsk.remove(o.Binary, path, "agy", report); err != nil {
+		report.Unchanged = append(report.Unchanged, "agy question hook in "+path+" ("+err.Error()+")")
 	}
-	return agyAsk.remove(o.Binary, path, "Antigravity", report)
+	return nil
 }
 
 func openCodeRoot(o Options) (string, error) {

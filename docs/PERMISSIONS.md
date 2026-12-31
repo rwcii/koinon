@@ -24,7 +24,8 @@ reports each family's opt-out state and does not fail because an opt-out is abse
 - Claude Code: `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of
   `~/.claude/settings.json`.
 - Antigravity: `showFeedbackSurvey` set to false in `~/.gemini/antigravity-cli/settings.json`
-  (when the `antigravity-cli` directory exists).
+  (when the `antigravity-cli` directory exists). Doctor reports `no_opt_out` when that directory
+  is absent.
 - Grok, Codex, OpenCode, and DeepSeek publish no dedicated session-survey opt-out (Grok's
   `[features] feedback` gates manual `/feedback` and `send_feedback`). Setup does not invent
   one and does not change their configuration for this.
@@ -36,6 +37,8 @@ each family: its CLI on `PATH`, whether the Koinon server is set up for this bin
 the state of its question hook and permission rules. It offers setup for each unconfigured
 installed family and for configured families with a missing or outdated question hook.
 For a configured family with a declined status line, install repairs the hook directly.
+If the status line is unreadable, install skips the full setup offer and reports the error
+while install proceeds.
 `--agent FAMILY` sets up the named family without asking. For each family that is set up, it shows the missing rules of the sections below and
 the file, and asks to add them. An empty answer or `y` is yes. A yes appends the rules and keeps
 every other setting; `koinon setup FAMILY` on a terminal asks the same question.

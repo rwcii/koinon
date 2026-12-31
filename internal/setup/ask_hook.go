@@ -106,11 +106,11 @@ func CompleteQuestionHook(ctx context.Context, o Options) (Report, bool, error) 
 	if !filepath.IsAbs(cli) {
 		return report, false, nil
 	}
+	if configured, err := serverConfigured(ctx, o, cli); err != nil || !configured {
+		return report, false, nil
+	}
 	record, err := line.load()
 	if err != nil || record.State != "declined" {
-		return report, false, err
-	}
-	if configured, err := serverConfigured(ctx, o, cli); err != nil || !configured {
 		return report, false, nil
 	}
 	report.CLI = cli
@@ -317,18 +317,30 @@ func grokHooksFile(o Options) string {
 // AgyAsk handles Antigravity CLI's PreToolUse hook for ask_question.
 func AgyAsk(in io.Reader, out io.Writer, env HookEnv) { agyAsk.run(in, out, env) }
 
+func agyStopHook(binary string) json.RawMessage {
+	return mustJSON(map[string]any{"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10})
+}
+
+func managedAgyStopHook(hook json.RawMessage) bool {
+	var entry struct{ Command string }
+	if json.Unmarshal(hook, &entry) != nil {
+		return false
+	}
+	quoted, ok := strings.CutSuffix(entry.Command, " hook agy-stop")
+	if !ok || len(quoted) < 2 || quoted[0] != '\'' || quoted[len(quoted)-1] != '\'' {
+		return false
+	}
+	binary := strings.ReplaceAll(quoted[1:len(quoted)-1], `'"'"'`, "'")
+	return filepath.IsAbs(binary) && sameJSON(hook, agyStopHook(binary))
+}
+
 func agyHookEntry(binary string) json.RawMessage {
 	return mustJSON(map[string]any{
-		"Stop": []map[string]any{{
-			"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10,
-		}},
+		"Stop":       []json.RawMessage{agyStopHook(binary)},
 		"PreToolUse": []json.RawMessage{agyAsk.group(binary)},
 	})
 }
 
-// agyStopOnlyEntry is the earlier entry with the Stop hook only; removal still takes it out.
 func agyStopOnlyEntry(binary string) json.RawMessage {
-	return mustJSON(map[string]any{"Stop": []map[string]any{{
-		"type": "command", "command": quote(binary) + " hook agy-stop", "timeout": 10,
-	}}})
+	return mustJSON(map[string]any{"Stop": []json.RawMessage{agyStopHook(binary)}})
 }

@@ -274,11 +274,15 @@ source was found for these statements in this repository; #487 removed them (Dec
   inspection error and show the verified steps.
 - **Decision:** For configured Claude, agy and Grok with a declined status line, install
   repairs the managed question hook directly. Other configured families with a missing
-  or outdated hook get a setup step. The plan reports unreadable hook settings in
-  `question_hook_notes` without suppressing other checks.
-- **Reason and scope:** Keep the decline in effect and retain useful plan steps when the
-  hook alone cannot be read. The hook editor still refuses symlinks. Uninstall removes
-  the Antigravity question-only entry when it matches the entry that repair wrote.
+  or outdated hook get a setup step. If the status line cannot be read, interactive install
+  skips the setup offer and reports the status-line error while install proceeds. The plan
+  reports unreadable hook settings in `question_hook_notes` without suppressing other checks.
+- **Reason and scope:** Question hooks are a new setup part for earlier installations and
+  answer the review condition in the status-line completion decision below. Repair keeps the
+  status-line decline in effect. Antigravity setup preserves an edited Stop hook and installs
+  the question hook alongside it. Uninstall removes a matching question-only entry, or the
+  managed question group from an edited entry. It reports an unreadable or symlinked hook
+  file and continues with daemon removal.
 - **Status:** Implemented in #963.
 
 **Network dashboard (DASHBOARD-LAN-624):** `koinon install --dashboard-address HOST:PORT`
@@ -1425,7 +1429,8 @@ new setup part added in a later release):**
   status-line check still stops the plan with `agent_unreadable` (Decision 4).
 - `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
   `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
-  does not fail because an opt-out is absent.
+  does not fail because an opt-out is absent. For Antigravity, an absent CLI settings directory
+  reports `no_opt_out` (#1019).
 
 The audit on 2026-12-10 and 2026-12-11 found these official settings:
 
