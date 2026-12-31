@@ -1116,7 +1116,8 @@ cycle summary), run `koinon cycle-orient --as FAMILY:ID` or call MCP `context_cy
   It also reports each family's feedback-survey opt-out state (`set`, `not set`, `not available`,
   or `error` in text; in `--json`, the `surveys` array holds `family`, `state` as `opt_out_set`,
   `opt_out_needed`, `no_opt_out`, or `error`, optional `path`, and `detail`). A missing opt-out
-  does not fail the check (#1011).
+  does not fail the check (#1011). Antigravity reports `not available` (`no_opt_out` in JSON)
+  when its CLI settings directory is absent (#1019).
   It also checks the saved Claude, Antigravity and Grok status-line wrappers against their
   CLI settings (#1102, PDR 006 Decision 1). A finding names the family, settings path, code and
   recovery step. The check reads settings and status-line records without changing them. A missing settings file,

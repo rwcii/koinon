@@ -35,8 +35,8 @@ A trap can be in any of these carriers:
 
 - agent instruction files, such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and
   `.github/copilot-instructions.md`;
-- decision records (ADRs, PDRs, WDRs) themselves — audit their prose against their quoted owner
-  words, not only downstream copies;
+- decision records (ADRs, PDRs, WDRs) themselves — audit their prose and downstream copies
+  against the whole decision: question, options, approved recommendation, quoted words and scope;
 - skills, prompts, commands and their fact files;
 - procedures, runbooks, plans, sprint files, templates, contributing guides and other docs;
 - agent settings: permission allow, ask, and deny lists, sandbox settings, approval modes;
@@ -141,16 +141,16 @@ For each candidate, write one row with these fields. See Appendix C.
    and that it says what the text claims.
 3. Check that each quote can fail: search for the exact quoted words at the cited location. If
    the search finds nothing, check the search on a known quote first.
-4. Check the scope and **clause-by-clause quote entailment**. A source covers only the case that
-   it answered. Even inside an `accepted` ADR, PDR, or WDR, verify that every superseding clause,
-   recurring approval gate, or scope expansion in prose is actually entailed by the owner's quoted
-   words (for example, a quote about *where* to ask cannot authorize *how often* to ask or revoke
-   an earlier blanket approval). An unentailed clause inside an accepted record is a finding and
-   cannot validate downstream copies (#969).
-5. Check positively phrased skill, fact, and doc requirements against the repository's higher-order
-   standing rules (such as no-AI-attribution rules) and live tool contracts (such as
-   `context_cycle_orient` handoff directory rules). A positive requirement that contradicts a
-   standing rule or live contract is a finding (#969).
+4. Check each superseding clause, recurring approval gate, or scope expansion against the whole
+   decision (WDR 001, Decision 6). Read the question, options, approved recommendation, quoted
+   words and stated scope together, even inside an accepted record. Check clauses labelled as
+   agents' design against their own source and scope. A clause outside its source's scope is a
+   finding and cannot validate downstream copies (#969).
+5. Check positively phrased skill, fact and doc requirements against standing repository rules
+   and live tool contracts. A more specific decision record can cover an apparent conflict with
+   a standing rule, as WDR 003, Decision 3 does for attribution where a project opted in. Report
+   conflicts that lack an applicable decision and contradictions of live tool contracts
+   (WDR 001, Decision 6; #969).
 6. Keep two questions apart: who decided it, and does it govern. A record or instruction that
    the project adopted can govern, also when an agent wrote its text — except that unentailed
    overreach smuggled into a record is still a finding (item 4). The project's own rules
@@ -303,8 +303,8 @@ whether it is a trap.
 | A session remark cited as a rule | A remark from a chat session cited as a decided rule, with no record. | Quote the words with date and question. State its scope. Add no step of its own. |
 | A decision stated without its case | "The owner decided X", with no question, options or reason. | Add the question it answered and its scope, or narrow the text. |
 | Repeated stop and approve boilerplate | The same "confirm with the owner first" paragraph in every skill. | Remove the repeats. Ask only for missing information or for authority beyond the task. |
-| Quote-vs-prose overreach inside an accepted record | An owner quote says *where* to ask for one PR, and prose in the same ADR adds a recurring per-PR approval gate revoking an earlier blanket approval. | Narrow the record prose to what the quote actually entails and clean up downstream copies. |
-| Positive requirement contradicting a standing rule or live tool contract | A skill fact requires reviewer model names in PR bodies despite a repo-wide no-attribution rule, or directs handoffs to a path that contradicts `context_cycle_orient`. | Align the fact or skill with the higher-order standing rule or live tool contract. |
+| Overreach inside an accepted record | The recorded decision addresses where to ask for one PR, and prose in the same ADR adds a recurring per-PR approval gate. | Narrow the prose to the scope of the recorded decision and correct downstream copies. |
+| Positive requirement that conflicts with a standing rule without an applicable decision, or contradicts a live tool contract | A skill fact requires reviewer model names in PR bodies despite a repo-wide no-attribution rule and no recorded opt-in, or directs handoffs to a path that contradicts `context_cycle_orient`. | Align the fact or skill with the standing rule or live tool contract. |
 
 ### Patterns in code, tests and configuration
 
@@ -347,8 +347,9 @@ These are the source kinds of the source-review skill. They are repeated here so
 works alone. If the project defines its own source kinds in the Rule source fact, use those.
 
 1. **A decision record** whose scope includes the case, at the status that its header gives. A
-   draft or proposed record is not a decision. Audit inside accepted records as well: a clause
-   that goes beyond the owner's quoted words is not covered by that record.
+   draft or proposed record is not a decision. For an accepted record, use its whole decision
+   to check what each clause covers (WDR 001, Decision 6). Check agents' design against its
+   own source.
 2. **The requirement of the issue or plan** that the work delivers. It covers that work, not
    other work.
 3. **The owner's own words**, quoted exactly in the tracked artifact that holds the rule, with

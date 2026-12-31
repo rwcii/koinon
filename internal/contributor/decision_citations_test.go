@@ -34,31 +34,28 @@ func retiredFileNamed(name string) bool {
 // end of a path, but not as the end of another name such as owner-decisions.md (#732).
 var retiredFileIn = regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])` + regexp.QuoteMeta(retiredFileName) + `(?:$|[^a-z0-9_-])`)
 
-func TestDecisionCitationsRequiresInput(t *testing.T) {
+func TestDecisionCitationsRequiresExplicitStdin(t *testing.T) {
 	script := filepath.Join(root(t), "scripts/decision-citations.sh")
-	for _, mode := range []string{"bare with open input", "explicit with empty input"} {
-		t.Run(mode, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, "sh", script)
-			if mode == "explicit with empty input" {
-				cmd.Args = append(cmd.Args, "--stdin")
-				cmd.Stdin = strings.NewReader("")
-			} else {
-				read, write, err := os.Pipe()
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer read.Close()
-				defer write.Close()
-				cmd.Stdin = read
-			}
-			out, err := cmd.CombinedOutput()
-			exit, ok := err.(*exec.ExitError)
-			if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "usage:") {
-				t.Fatalf("expected usage and exit 2, got %q, %v", out, err)
-			}
-		})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	cmd := exec.CommandContext(ctx, "sh", script)
+	cmd.Stdin = read
+	out, err := cmd.CombinedOutput()
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "usage:") {
+		t.Fatalf("expected usage and exit 2, got %q, %v", out, err)
+	}
+
+	cmd = exec.CommandContext(ctx, "sh", script, "--stdin")
+	cmd.Stdin = strings.NewReader("")
+	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("explicit empty input: %q, %v", out, err)
 	}
 }
 
@@ -147,6 +144,9 @@ func TestDecisionCitationsResolve(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(repo, name), []byte(read(t, name)), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := git(nil, "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", ""); err != nil {
+		t.Fatalf("empty commit message: %v", err)
 	}
 	scissors := "# ------------------------ >8 ------------------------"
 	for _, c := range []struct {

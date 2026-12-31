@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-14"
+updated: "2026-12-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1406,7 +1406,8 @@ new setup part added in a later release):**
   status-line check still stops the plan with `agent_unreadable` (Decision 4).
 - `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
   `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
-  does not fail because an opt-out is absent.
+  does not fail because an opt-out is absent. For Antigravity, an absent CLI settings directory
+  reports `no_opt_out` (#1019).
 
 The audit on 2026-12-10 and 2026-12-11 found these official settings:
 
@@ -1510,5 +1511,6 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-07 | Decision 4: record Robert Capps's approval dropping `git diff --check *` wildcards on Claude/OpenCode, recording the added review/check rules, and accepting Grok's `*` glob and `WebFetch` outgoing-URL limitations for opt-in defaults (#961, #930, #933, #937); amend earlier Grok launch-line and `git worktree prune` notes to match `~/.grok/config.toml` defaults |
 | 2026-12-07 | Decision 4: record Robert Capps's approval adding user-wide Grok glob/`WebFetch` disclosure, recording `notAgentRun` coordinator/runner exemptions, and recording `#937`'s advisory `permissions_missing`/`permission_notes` (`current: true`) plan design (#961, #937) |
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
-| 2026-12-11 | Decision 7: record the official feedback survey opt-outs and the maintainer's "approved" verdict on revision 2 leaving the opt-outs in place on uninstall (#1011) |
+| 2026-12-11 | Decision 7: setup turns off each family's dedicated official feedback survey, and records the per-family audit (#1011) |
 | 2026-12-14 | Decision 4: record Robert Capps's approval keeping `koinon fix-loop` out of Claude's default Bash allow rules (`ClaudeCommands` / `docs/PERMISSIONS.md`) because agents use the `fix_loop` MCP tool and a wildcard Bash rule would auto-allow `release` (#1043) |
+| 2026-12-30 | Decision 7: document Antigravity's absent-directory survey state (#1019) and record Robert Capps's revision 2 approval to leave survey opt-outs in place on uninstall (#1020). |

@@ -24,7 +24,8 @@ reports each family's opt-out state and does not fail because an opt-out is abse
 - Claude Code: `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY` set to `"1"` in the `env` object of
   `~/.claude/settings.json`.
 - Antigravity: `showFeedbackSurvey` set to false in `~/.gemini/antigravity-cli/settings.json`
-  (when the `antigravity-cli` directory exists).
+  (when the `antigravity-cli` directory exists). Doctor reports `no_opt_out` when that directory
+  is absent.
 - Grok, Codex, OpenCode, and DeepSeek publish no dedicated session-survey opt-out (Grok's
   `[features] feedback` gates manual `/feedback` and `send_feedback`). Setup does not invent
   one and does not change their configuration for this.
