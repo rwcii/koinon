@@ -5,6 +5,11 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+## [0.13.19] - 2027-01-01
+
+v0.13.19 restores Antigravity CLI 1.6.7 managed context cycles and includes
+eleven fixes from the Wave A bundle (#1157).
+
 - Antigravity CLI 1.6.7 managed context cycles recognize the lowercase slash-menu hint
   for `/clear` and `/koinon-pickup` (#1158).
 - Decision-citation checks require the explicit `--stdin` option (#943).
@@ -13,10 +18,22 @@ into a dated release section when promoted to `main`.
   inspect permission ask lists, and flag requirements that contradict standing rules
   without an applicable decision or contradict live tool contracts (#969).
 - Doctor reports no survey opt-out when the Antigravity CLI settings directory is absent (#1019).
-
 - The agent guide, primer, and shared skills no longer classify family auto-review as a
   refusal. The coordination skill explains how to verify existing approval before answering
   a pending Grok one-time permission prompt (#1128, PDR 005 Decision 5).
+- The Homebrew upgrade steps distinguish user services from macOS system
+  services (#949).
+- Tests synchronize room delivery, forwarded wait cancellation, and same-port
+  link setup. Isolated fixtures also cover monitor restart and offline link
+  introduction (#951, #1005, #1016, #1061).
+- The survey uninstall decision and source comments reflect the implemented
+  behavior (#1020, #1155).
+
+v0.13.19 keeps schema 44. Stop the daemon and make a
+[private backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+before following the [Go upgrade steps](docs/INSTALL.md#upgrade-the-go-runtime).
+Keep the existing service mode, prefix, and state directory. Verify v0.13.19
+and schema 44 with `koinon version` and `koinon status`.
 
 ## [0.13.18] - 2026-12-28
 
