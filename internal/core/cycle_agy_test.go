@@ -97,6 +97,21 @@ func TestAgyCycleScreenFixtures(t *testing.T) {
 	}
 }
 
+// Antigravity CLI 1.6.7 uses the same menu rows and a lowercase menu hint.
+func TestAgy167SlashMenus(t *testing.T) {
+	clear := agyScreen(t, "167-clear-menu")
+	if !agyMenuReady(clear, "/clear", nil) || agyText(clear) != "/clear" {
+		t.Fatal("clear menu must prove the selected command and the draft for erase")
+	}
+	pickup := agyScreen(t, "167-pickup-menu")
+	if !agyMenuReady(pickup, agyPickupCommand, pickupRow(pickupSkillEntry())) {
+		t.Fatal("pickup menu must prove the selected canonical skill")
+	}
+	if !agyCleared(agyScreen(t, "167-after-clear")) {
+		t.Fatal("clear must leave an idle successor composer")
+	}
+}
+
 // agyTerminal is a synthetic agy pane: a banner, a transcript, a composer with the slash-command
 // menu, an approval dialog, and the conversations that /clear starts.
 type agyTerminal struct {
