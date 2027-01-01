@@ -253,4 +253,24 @@ does that work. PDR 005, Decision 5 records it in the chunk's pull request.
   pull request checks. Verify the upgrade from published v0.13.17. Both releases
   use schema 44. Include the failed-CI account in the promotion pull request and
   follow WDR 004, Decision 8 for promotion.
+- **Status:** In force for v0.13.18. The target release for #1124, #1125, #1129,
+  and #1120 is superseded by the v0.13.19 decision below.
+
+## Prepare the Antigravity cycle fix release (`v0.13.19`)
+
+- **Decided by:** Robert Capps.
+- **Date:** 2027-01-01 19:08 UTC (decision board, “Approved”).
+- **Context:** The v0.13.18 decision targeted five issues for v0.13.19.
+  The candidate at `1241484481ac3da513f0eb134bdc070b8b8009da` contains
+  #1128, the Wave A bundle, and the Antigravity CLI 1.6.7 slash-menu fix.
+  The four other issues remain open. The choice was to wait for those fixes
+  or ship the work already merged into `develop`.
+- **Decision:** “Keep v0.13.19 to the approved three-commit scope and defer
+  the four open fixes.” Include #1128 from #1139, Wave A from #1157, and
+  #1158 from #1159. Defer #1124, #1125, #1129, and #1120 to a later release.
+  This supersedes the v0.13.18 decision's target for those four issues.
+- **Reason and scope:** Restore managed cycles for Antigravity CLI 1.6.7
+  without waiting for the four unmerged fixes. Run the full release checks
+  against the published v0.13.18 baseline. Both releases use schema 44.
+  Follow WDR 004, Decision 8 for promotion.
 - **Status:** In force.
