@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rwcii/koinon/internal/platform"
 )
 
 // Room posts, chunk 02 (#217): ordered atomic fan-out, retries, reads and
@@ -51,6 +53,7 @@ func roomCopies(t *testing.T, s *Store, inbox Key) []Message {
 func TestRoomConversation(t *testing.T) {
 	parallelTest(t)
 	s, _ := testStore(t)
+	s.processStart = func(int) (int64, error) { return 0, platform.ErrProcessGone }
 	ctx := context.Background()
 	repo := namedRepo(t, "koinon")
 	clock := time.Unix(1000, 0)
@@ -519,8 +522,8 @@ func TestRoomPostRoutes(t *testing.T) {
 	}
 }
 
-// The dashboard post requires login, origin and CSRF; it stores maintainer origin, sets the
-// allowance, and the open room shows the transcript as inert text.
+// The dashboard post requires login, origin and CSRF. It records maintainer origin,
+// and the open room shows the transcript as inert text.
 func TestDashboardRoomPost(t *testing.T) {
 	parallelTest(t)
 	d, root := startTestDaemon(t)

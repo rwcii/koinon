@@ -253,7 +253,11 @@ func TestInspectSurveyAndGrokStatusLine(t *testing.T) {
 }
 
 func TestSurveyFindingsNameUnsupportedFamilies(t *testing.T) {
-	findings := SurveyFindings(Options{})
+	dir := t.TempDir()
+	findings := SurveyFindings(Options{
+		ClaudeConfig: dir,
+		AgySettings:  filepath.Join(dir, "agy-settings.json"),
+	})
 	got := map[string]string{}
 	for _, finding := range findings {
 		got[finding.Family] = finding.State
@@ -264,7 +268,7 @@ func TestSurveyFindingsNameUnsupportedFamilies(t *testing.T) {
 		}
 	}
 	for _, family := range []string{"claude", "agy"} {
-		if got[family] != SurveyOptOutNeeded && got[family] != SurveyOptOutSet && got[family] != SurveyError {
+		if got[family] != SurveyOptOutNeeded {
 			t.Fatalf("%s: %q", family, got[family])
 		}
 	}

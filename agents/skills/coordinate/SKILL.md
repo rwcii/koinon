@@ -73,7 +73,7 @@ Decision 3).
 - When a tool or an approval check refuses an action that is already approved, report the refused
   attempt in one terminal line, reuse the existing approval with no duplicate card for the same
   approval, and open one immediate blocker card with the exact command and the refusal text
-  (use kind `decision` or `task`, never `fyi`, including for a family auto-review refusal; PDR 005, Decision 5).
+  (use kind `decision` or `task`, never `fyi`; PDR 005, Decision 5).
 - At each team check, report corrections made, team size, inbox rate and context cycles today.
   When the current load prevents reviewing each claim, recommend splitting the workload (no
   fixed number).
@@ -147,6 +147,11 @@ input, and unchanged busy output (`unchanged_output`; PDR 002, Decision 5; #892)
    pane again and send the key only when it still shows the same command or diff; match a
    distinctive string of it. Read the selected option back before Enter, and verify the pane
    after it.
+   - For a Grok auto-review dialog that still offers a one-time decision for that action, use
+     the visible one-time approval option when step 2 confirms the action is approved. Read the
+     option from the pane because the numbering can vary (PDR 002, Decision 5, #954 and #1045).
+     When a tool or approval check refuses an approved action, use the blocker-card procedure
+     under Review before you relay (PDR 005, Decision 5).
 4. When the request is outside the member's approved work, actively reject the prompt in the
    pane so the blocking modal does not freeze the member's pane or block Koinon wakes. Use the
    same pre-key pane check as item 3: directly before the key, capture the pane again and match

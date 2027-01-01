@@ -33,8 +33,21 @@ sections describe. Run from the Homebrew binary in user mode, the install links
 `<prefix>/bin/koinon` to the formula's stable path, `$(brew --prefix)/opt/koinon/bin/koinon`,
 instead of copying it. Each `brew upgrade` moves that path to the new version, the daemon finds
 that its executable changed and exits, and the service manager starts the new binary, which
-migrates the state. Before upgrading to v0.13.18 from a release that uses schema 44, make a
-[stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading). Then upgrade:
+migrates the state. Before upgrading to v0.13.19 from a release that uses schema 44, make a
+[stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading).
+
+Choose the upgrade steps for the way your daemon is managed:
+
+- **macOS system service**. Run `brew update` and `brew upgrade koinon`, then use
+  `$(brew --prefix)/bin/koinon install --system` with your existing installation options.
+- **Manually managed daemon**. Run `brew update` and `brew upgrade koinon`, then start the
+  upgraded binary with your usual `koinon serve` command and state directory.
+
+#### Upgrade a user service
+
+Use the following block for a daemon installed as a user service. The `koinon install` step
+starts the daemon after the stopped backup. Repeat any existing installation options,
+including a custom `--prefix` or `--state-dir`.
 
 ```sh
 brew update
@@ -42,12 +55,6 @@ brew upgrade koinon
 koinon install
 koinon version
 ```
-
-`koinon install` in this user-mode sequence starts the daemon after the stopped backup.
-Repeat the existing installation options, including any custom `--prefix` or `--state-dir`.
-For a macOS system-mode daemon, use `$(brew --prefix)/bin/koinon install --system`
-with the same options. For a manually managed daemon, start the upgraded binary with
-your usual `koinon serve` command and state directory.
 
 `brew update` first: `brew upgrade` refreshes a third-party tap only when its auto-update interval
 has passed, and otherwise keeps the formula of the previous release. Within about 15 seconds,
@@ -536,7 +543,7 @@ queued with the reason `tmux_unavailable`.
 
 ### Upgrade the Go runtime
 
-Before upgrading to v0.13.18 from a release that uses schema 44, make a
+Before upgrading to v0.13.19 from a release that uses schema 44, make a
 [stopped-state schema 44 backup](#back-up-the-schema-in-use-before-upgrading).
 
 With Homebrew, follow the upgrade and restart steps under Homebrew above.
@@ -1132,7 +1139,7 @@ undoes revocations saved after that time.
 Before the first start of the release you return to, move any restored `remote-dashboard.json` and
 `dashboard-address.json` out of the restored state directory and keep them private. This
 keeps both optional listeners off during recovery. Start that release against the restored
-state. To roll back from v0.13.18 to an earlier schema 44 release, use the
+state. To roll back from v0.13.19 to an earlier schema 44 release, use the
 pre-upgrade schema 44 backup from that release. Run `koinon remote disable`
 to end restored remote logins and set a new password with
 `koinon maintainer secret set`. Reapply post-backup key changes and revocations before
@@ -1174,7 +1181,7 @@ backup of the state root. v0.13.11, v0.13.12, and v0.13.13 keep schema 43. v0.13
 store to schema 44 (`#1043`), adding `review_outcomes` and `fix_loop_state` for programmatic
 fix-loop detection; after upgrading to schema 44, binaries through v0.13.13 refuse the store, so
 rolling back to v0.13.13 requires a private pre-upgrade schema 43 backup of the state root.
-v0.13.15 through v0.13.18 keep schema 44. See the backup and rollback steps above.
+v0.13.15 through v0.13.19 keep schema 44. See the backup and rollback steps above.
 
 Schema 29 originally added the secret's salted-key table; upgrading a pre-secret store
 starts with no secret set.

@@ -370,3 +370,13 @@ func TestLsofAmbiguousPathsAndCaseVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestLsofBlankStderrIsScanError(t *testing.T) {
+	for _, stderr := range []string{"\n", "\n\n"} {
+		runErr := errors.New("lsof exit 1")
+		inUse, err := lsofDirectoryState(nil, []byte(stderr), 1, runErr, lsofTarget)
+		if inUse || !errors.Is(err, runErr) {
+			t.Errorf("stderr %q: inUse=%v err=%v", stderr, inUse, err)
+		}
+	}
+}

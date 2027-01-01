@@ -24,11 +24,14 @@ Make that checkout with `koinon review-worktree add FULL_HASH` from the source w
 Read the whole diff against its base. List every added or changed constraint, in any file:
 
 - prohibitions, refusals and exclusions, however phrased, including positively phrased
-  requirements that leave something out;
-- approval, stop, wait and permission steps, and new reasons to ask the maintainer;
+  requirements that leave something out or appear to conflict with a higher-order standing repo
+  rule or live tool contract;
+- approval, stop, wait and permission steps (including `permissions.ask` and `deny` entries),
+  and new reasons to ask the maintainer;
 - caps, limits, scope boundaries and conditions in code that refuse or skip work;
 - tests that assert a refusal or a limit;
-- maintainer decisions the change records, restates or cites as a source, in any file.
+- maintainer decisions the change records, restates or cites as a source, in any file (including
+  inside ADRs, PDRs and WDRs themselves).
 
 Also list every added or changed code comment in the diff, excluding machine directives
 (`//go:build`, `//go:embed`, `//nolint`, shebangs, license headers).
@@ -60,6 +63,17 @@ on the decision board" or a decision board reference alone, without those parts,
 A routine argument check or a demonstrated capability limit has its source in the code or the
 platform. Text that presents a plan proposal as decided, or a decision wider than its quoted
 case, is a finding.
+
+Check each superseding clause, recurring approval gate, or scope expansion against the whole
+decision (WDR 001, Decision 6). Check the record itself and any downstream copies. Read the
+question, options, approved recommendation, quoted words, and stated scope together. A decision
+on where to ask covers how often only if it also addresses frequency. Check clauses labelled
+as agents' design against their own source and scope. Also check positively phrased skill or
+repository-fact requirements against standing repository rules and live tool contracts. Check
+whether a more specific decision record covers an apparent conflict with a standing rule. For example, WDR 003,
+Decision 3 covers attribution where the project opted in. Report a conflict with a standing
+rule if no applicable decision covers it, and report contradictions of live tool contracts
+(WDR 001, Decision 6; #969).
 
 ## 3. Check each added or changed code comment
 

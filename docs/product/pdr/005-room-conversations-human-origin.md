@@ -3,7 +3,7 @@ pdr: "005"
 title: "Room Conversations and Human Origin"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-13"
+updated: "2026-12-28"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -705,11 +705,36 @@ agents `"Don't use it for trivial yes/no questions; ask those in plain text"` (c
 > 3. State explicitly in the guide and AGY family section never to ask the maintainer plain-text chat questions (including yes/no or scheduling questions); always file a `decision` or `task` card.
 
 Naming a family auto-review alongside tool and approval checks in the refused-action wording is
-the agents' clarification of that existing Decision 5 rule.
+the agents' clarification at the time. The 2026-12-28 decision below removes it.
 
 **Reason and scope.** Keeps Decision 5 visible on every surface, overrides Antigravity CLI
 1.5.25's plain-text yes/no fallback without adding a new hard hook refusal, and clarifies that
 refused-action blocker cards use `decision` or `task` rather than `fyi`.
+
+---
+
+### One-time permission prompts and refused actions (#1128)
+
+**Decided by** Robert Capps. **Date** 2026-12-28 15:53:53 UTC, decision board
+(revision 4, `"approved"`).
+
+**Context.** The #1062 change (PR #1064) added family auto-review to the refused-action
+wording as an agent clarification. That wording led to blocker cards for Grok dialogs that
+still offered a one-time permission choice. The question was whether to keep treating those
+dialogs as refusals or remove the wording and clarify how to answer an open prompt. At
+08:55 UTC Robert said, “I never requested a rule like that” and “This does not need a Koinon
+card. It needs you to make clear the prompt.”
+
+**Decision.** Robert approved removing “or family auto-review” from the primer, guide and
+test, removing “the auto-review refusal parentheticals” from the card and coordination
+skills, and the recommendation to “treat a Grok auto-review dialog on approved work as an
+ordinary one-time permission prompt, not a refusal card.”
+
+**Reason and scope.** Existing approval for the exact action supplies the basis for
+answering a pending prompt. The coordination skill reads the visible one-time option
+using its existing pane checks. The dialog forms are recorded in PDR 002 Decision 5
+(#954, #1045). A refusal by a tool or approval check still follows Decision 5's
+blocker-card procedure.
 
 ---
 
@@ -757,3 +782,4 @@ questions and continue the work that can proceed (#870).
 | 2026-12-09 | Decision 5: the default guide keeps the five rules and does not carry one index line per skill (#915) |
 | 2026-12-09 | Decision 5: a later measurement is 29 bytes above the 16:01:22 figures; Grok fixed is 61558 and the room is 631 (#915) |
 | 2026-12-13 | Decision 5: record Robert Capps's 2026-12-13 07:20:31 UTC `"approved"` decision (board revision 1, with no note) stating the plain-chat question rule across surfaces (overriding Antigravity CLI 1.5.25's `ask_question` plain-text yes/no fallback) and clarifying `decision`/`task` vs `fyi` for refused actions (#1062) |
+| 2026-12-28 | Decision 5: record Robert Capps's removal of the #1062 family auto-review wording and clarify one-time permission prompts (#1128) |

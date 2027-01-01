@@ -65,7 +65,6 @@ func TestContextCommand(t *testing.T) {
 	if out, err := run("show"); err != nil || !strings.Contains(out, peer) || !strings.Contains(out, "70% (family)") {
 		t.Fatalf("table: %v %s", err, out)
 	}
-	// DeepSeek has no cycle adapter, so Enable is refused; disable is accepted.
 	if _, err := run("enable", peer); err == nil || !strings.Contains(err.Error(), "context_cycle_unavailable") {
 		t.Fatalf("enable: %v", err)
 	}

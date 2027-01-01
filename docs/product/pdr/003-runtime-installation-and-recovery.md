@@ -3,7 +3,7 @@ pdr: "003"
 title: "Runtime Installation and Recovery"
 status: draft
 created: "2026-10-12"
-updated: "2026-12-14"
+updated: "2026-12-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -1371,6 +1371,18 @@ starts the daemon and says to run it again after a restart.
 - **Reason and scope:** Keep unattended agents from stalling on interactive survey prompts in
   their CLI panes; applies to `koinon setup`.
 
+**Uninstall handling (Robert Capps, 2026-12-11, decision board):**
+- **Context:** Tracking ownership and restoring prior survey values on `koinon uninstall`
+  required a multi-root private state-file and rollback state machine that caused repeated
+  edge-case bugs. The options were to remove that machinery and leave the opt-outs in place
+  (matching `autoCompactWindow`, #911), keep the machinery, or defer #1011 past `v0.13.12`.
+- **Verdict:** "approved" on revision 2.
+- **Decision:** Remove the ownership-record and uninstall-restoration machinery.
+  `koinon uninstall` leaves `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY="1"` and
+  `showFeedbackSurvey=false` in place.
+- **Reason and scope:** Avoids ongoing state-machine complexity for two opt-out keys.
+  Applies to the Claude Code and Antigravity CLI feedback survey opt-outs.
+
 **Agents' design (implementing the direction and answering Decision 4's review condition for a
 new setup part added in a later release):**
 - Scope of opt-outs: supported agent families that publish a dedicated official session-survey
@@ -1381,17 +1393,6 @@ new setup part added in a later release):**
   other setting in the file. Any non-opt-out value (including an explicit "on" value or wrong
   scalar type) is overwritten to the opt-out; a survey write error is recorded in the setup
   report's note rather than aborting the rest of setup or install.
-- **Uninstall handling (Decided by Robert Capps, 2026-12-11, on the decision board):**
-  - **Context:** Tracking ownership and restoring prior survey values on `koinon uninstall`
-    required a multi-root private state-file and rollback state machine that caused repeated
-    edge-case bugs. Options were (1) drop the ownership-record/uninstall-restoration machinery
-    and leave the survey opt-out in place on `koinon uninstall` (matching `autoCompactWindow`,
-    #911), (2) keep the ownership-record state machine, or (3) defer #1011 past `v0.13.12`.
-  - **Decision:** Approved option 1 — drop the ownership-record and uninstall-restoration
-    machinery; `koinon uninstall` leaves `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY="1"` and
-    `showFeedbackSurvey=false` in place.
-  - **Reason and scope:** Avoids ongoing state-machine complexity for two simple opt-out keys;
-    applies to Claude Code and Antigravity CLI feedback survey opt-outs.
 - `koinon install` completes the opt-out for already-configured Claude and agy families that
   the install does not explicitly set up (`CompleteSurveyOptOut`), without changing a declined
   or edited status line.
@@ -1405,7 +1406,8 @@ new setup part added in a later release):**
   status-line check still stops the plan with `agent_unreadable` (Decision 4).
 - `koinon doctor` reports every family's opt-out state (`opt_out_set`, `opt_out_needed`,
   `no_opt_out`, or `error` in JSON; `set`, `not set`, `not available`, or `error` in text) and
-  does not fail because an opt-out is absent.
+  does not fail because an opt-out is absent. For Antigravity, an absent CLI settings directory
+  reports `no_opt_out` (#1019).
 
 The audit on 2026-12-10 and 2026-12-11 found these official settings:
 
@@ -1511,3 +1513,4 @@ the approval of a plan; the rest is shipped behavior the maintainer has not yet 
 | 2026-12-09 | Decision 4: record Robert Capps's approval of the guide section rules: an Antigravity regex for the closed section-name list, the OpenCode allow key `koinon guide --agent opencode --section *`, and the DeepSeek manual list of each section command (#915) |
 | 2026-12-11 | Decision 7: setup turns off each family's dedicated official feedback survey, and records the per-family audit (#1011) |
 | 2026-12-14 | Decision 4: record Robert Capps's approval keeping `koinon fix-loop` out of Claude's default Bash allow rules (`ClaudeCommands` / `docs/PERMISSIONS.md`) because agents use the `fix_loop` MCP tool and a wildcard Bash rule would auto-allow `release` (#1043) |
+| 2026-12-30 | Decision 7: document Antigravity's absent-directory survey state (#1019) and record Robert Capps's revision 2 approval to leave survey opt-outs in place on uninstall (#1020). |

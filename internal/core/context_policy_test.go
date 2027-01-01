@@ -111,7 +111,7 @@ func TestContextFamilyPolicy(t *testing.T) {
 	}
 }
 
-// Enabling needs a verified cycle, which no family has yet: it refuses and writes nothing.
+// The synthetic session initially lacks a verified cycle, so Enable refuses without writing.
 // With one available, the Enable pins its session; a stale Enable or session revision
 // refuses; disabling is always accepted, also for an expired session; deleting the session
 // deletes its Enable.

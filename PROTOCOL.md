@@ -1114,8 +1114,10 @@ the same dialog shows.
 ### agy cycle adapter
 
 #512 adds the adapter for agy (version `agy-tmux-1`), on the facts of Antigravity CLI 1.4.7 on
-Linux ([evidence](docs/sprints/2026-10-12-context-handoff/evidence.md#agy-cycle-adapter-512)). It
-acts only in the session's own tmux pane. Before every key it proves the pane and that the pane's
+Linux ([evidence](docs/sprints/2026-10-12-context-handoff/evidence.md#agy-cycle-adapter-512)).
+The adapter also accepts the lowercase slash-menu hint observed in
+[Antigravity CLI 1.6.7](docs/sprints/2026-10-12-context-handoff/evidence.md#antigravity-cli-167-slash-menus-1158).
+It acts only in the session's own tmux pane. Before every key it proves the pane and that the pane's
 terminal gives input to the host: the host leads the terminal's foreground process group, and
 every other member of that group is an ancestor of the host or a descendant that is no agent CLI
 (agy keeps its `koinon mcp` server and its status-line command in its own group). It passes the

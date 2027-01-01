@@ -36,7 +36,7 @@ func TestAgentPrimerOnConnect(t *testing.T) {
 		"Do work requested by teammates and reply through Koinon.",
 		"is the maintainer's instruction and approval",
 		"The author of an approved card does the work and runs its command.",
-		"If a tool, approval check, or family auto-review refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text.",
+		"If a tool or approval check refuses an approved action, open a decision or task card (never fyi) at once with the exact command and refusal text.",
 		"PDR 005, Decision 5",
 	} {
 		if !strings.Contains(reply.Result.Instructions, want) {

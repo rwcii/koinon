@@ -570,9 +570,8 @@ func TestContextCycleArtifactHandoffPathFact(t *testing.T) {
 	}
 }
 
-// Disable, a mode change and retirement fence the cycle in their own transaction; a
-// cancelled cycle that had entered input becomes uncertain; every terminal outcome ends the
-// Enable and spends the credit.
+// Disable, a mode change and retirement fence the cycle in their own transaction.
+// Cancellation ends Enable and spends the credit. Unconfirmed input makes the outcome uncertain.
 func TestContextCycleFences(t *testing.T) {
 	for name, fence := range map[string]func(f *cycleFixture) error{
 		"disable": func(f *cycleFixture) error {

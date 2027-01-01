@@ -360,7 +360,7 @@ func (s LinkStatus) NameSuggestion() string {
 	return s.SuggestShort
 }
 
-// DefaultLinkPort is the link port that setup uses when none is given.
+// DefaultPort returns the saved link port when set and the default otherwise.
 func (s LinkStatus) DefaultPort() int {
 	if s.Port != 0 {
 		return s.Port

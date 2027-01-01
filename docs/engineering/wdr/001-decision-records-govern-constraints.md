@@ -3,7 +3,7 @@ wdr: "001"
 title: "Decision Records Govern Constraints"
 status: modified
 created: "2026-10-12"
-updated: "2026-12-04"
+updated: "2026-12-30"
 authors:
   - "Robert Capps"
 reviewers: []
@@ -314,6 +314,48 @@ approval (reviewers do not require a local card reference or verdict ID), while 
 on another machine cannot read the board (#589, #623, #994; provenance in Decision 7 and the
 #994 record below).
 
+**Review the scope of each clause (#969), agents' design, 2026-12-30.**
+
+- **Context:** Text in a complete decision record, or copied from it, can introduce an
+  approval gate or scope change larger than the decision covers.
+- **Options:** Check the quoted answer alone, or read it with the question, options,
+  approved recommendation and stated scope.
+- **Decision:** Source review and audit use the whole decision to check each superseding
+  clause, recurring approval gate and scope expansion. Clauses labelled as agents'
+  design are checked against their own source and scope.
+- **Reason and scope:** A short answer such as "Approved" gets its meaning from the
+  proposal. The check covers records and downstream copies and distinguishes the
+  approved decision from a separately sourced implementation design.
+- **Status:** Implemented in the source-review and source-audit skills (#969).
+
+**Check requirements against standing rules and live tool contracts (#969), agents' design,
+2026-12-30.**
+
+- **Context:** A positive requirement in a skill or repository fact can conflict with root
+  instructions or require behavior the current tool cannot provide.
+- **Options:** Check only the requirement's own source, or also compare it with the
+  repository's standing rules and the tool's live contract.
+- **Decision:** Source review and audit compare those requirements with the standing
+  repository rules and the live tool contracts. A contradiction is a finding, subject
+  to the recorded exception below for standing rules.
+- **Reason and scope:** Check positive requirements as well as prohibitions. The check
+  covers skills, repository facts and related instructions, including tool requirements
+  such as the handoff paths accepted by `context_cycle_orient`.
+
+**Honor requirements covered by specific decisions (#969).**
+
+- **Decided by:** Robert Capps.
+- **Date:** 2026-12-30.
+- **Context:** The standing-rule check could flag attribution under WDR 003, Decision 3,
+  in a repository that opted in. The proposal was to flag every apparent conflict or
+  recognize requirements explicitly covered by a more specific decision.
+- **Decision:** “Approved” the fix round that includes the scoped exception. A requirement
+  covered by a more specific recorded decision does not violate the general standing rule
+  within the scope of that decision.
+- **Reason and scope:** A general contradiction check would otherwise flag requirements
+  already covered by a more specific recorded decision, such as attribution in a repository
+  that opted in. The exception applies to standing-rule checks in source review and audit.
+
 **Before #994:** Decision 6 ended with: "The review checks these parts in the document that
 states the rule. A board reference alone is not a source, because a reviewer on another machine
 cannot read the board (#589, #623; provenance in Decision 7)." Both the explicit statement that
@@ -610,3 +652,4 @@ for its review.
 | 2026-12-03 | Decision 6: distinguish the source review name from the status context, comment kind and lens name (#887) |
 | 2026-12-04 | Rename remaining "refusal review" references in Decisions 1 and 5 and the conclusion to "source review" (#887) |
 | 2026-12-10 | Decisions 6 and 7: state explicitly that a complete repository decision record is itself the verifiable source for a board approval (not a bare board mention), and restate the PDR 005 Decision 3 card-revision verdict rule in the verdict record instruction and guide (#994) |
+| 2026-12-30 | Decision 6: read the whole decision and check requirements against standing rules and live tool contracts. Robert Capps approved the exception for requirements covered by a more specific recorded decision (#969). |
