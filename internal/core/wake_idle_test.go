@@ -60,6 +60,9 @@ func TestWakeIdlePassReadsNoHandledMessage(t *testing.T) {
 	if err != nil || len(keys) != 0 {
 		t.Fatalf("handled inbox listed: %v %v", keys, err)
 	}
+	if s.hasPendingWakes(ctx) {
+		t.Fatal("handled messages kept the wake loop active")
+	}
 
 	// 18 other inboxes with one unhandled message each: the first 16, in order.
 	var want []Key
@@ -80,6 +83,7 @@ func TestWakeIdlePassReadsNoHandledMessage(t *testing.T) {
 
 	// No wake query scans the messages table.
 	for name, q := range map[string]string{
+		"pending":     hasPendingWakesQuery(),
 		"keys":        wakeKeysQuery(dueWake+` AND m.wake_notices>=?`, false),
 		"keys_held":   wakeKeysQuery(dueWake, true),
 		"batch":       wakeBatchQuery,
@@ -108,4 +112,55 @@ func TestWakeIdlePassReadsNoHandledMessage(t *testing.T) {
 			t.Errorf("%s plan reads messages other than by recipient and sequence:\n%s", name, plan)
 		}
 	}
+}
+
+func TestWakePendingEligibility(t *testing.T) {
+	parallelTest(t)
+	ctx := context.Background()
+	t.Run("native and participant", func(t *testing.T) {
+		s, _, sender, receiver, _, _ := wakeFixture(t, "codex")
+		if !s.hasPendingWakes(ctx) {
+			t.Fatal("eligible native inbox did not keep the wake loop active")
+		}
+		if _, err := s.ReadInbox(ctx, Key{receiver.Family, receiver.ID}, 0, 10); err != nil {
+			t.Fatal(err)
+		}
+		if receiver.Address == "" {
+			t.Fatal("fixture needs a participant address")
+		}
+		if _, err := fixtureExec(s, `UPDATE names SET holder_id=? WHERE kind='alias' AND name=?`, receiver.ID, receiver.Address); err != nil {
+			t.Fatal(err)
+		}
+		message, err := s.Send(ctx, Key{sender.Family, sender.ID}, receiver.Address, "synthetic participant body")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.hasPendingWakes(ctx) {
+			t.Fatal("held participant did not keep the wake loop active")
+		}
+		if _, err := fixtureExec(s, `UPDATE names SET holder_id='' WHERE kind='alias' AND name=?`, receiver.Address); err != nil {
+			t.Fatal(err)
+		}
+		if s.hasPendingWakes(ctx) {
+			t.Fatal("unheld participant below the notice limit kept the wake loop active")
+		}
+		if _, err := fixtureExec(s, `UPDATE messages SET wake_notices=? WHERE id=?`, wakeNoticeLimit, message.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !s.hasPendingWakes(ctx) {
+			t.Fatal("unheld participant at the notice limit needs a failure pass")
+		}
+	})
+	t.Run("antigravity without a pane", func(t *testing.T) {
+		s, _, _, _, message, _ := wakeFixture(t, "agy")
+		if s.hasPendingWakes(ctx) {
+			t.Fatal("Antigravity inbox without a pane kept the wake loop active")
+		}
+		if _, err := fixtureExec(s, `UPDATE messages SET wake_notices=? WHERE id=?`, wakeNoticeLimit, message.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !s.hasPendingWakes(ctx) {
+			t.Fatal("Antigravity inbox at the notice limit needs a failure pass")
+		}
+	})
 }

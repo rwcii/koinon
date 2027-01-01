@@ -659,15 +659,19 @@ func (s *Store) wakeIntervals() (active, idle time.Duration) {
 	return active, idle
 }
 
+// hasPendingWakesQuery uses the same recipient and sequence index as wakeKeysQuery.
+func hasPendingWakesQuery() string {
+	return `SELECT EXISTS(SELECT 1 FROM sessions s
+		WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'
+		AND EXISTS (SELECT 1 FROM messages m WHERE m.recipient_family=s.family AND m.recipient_id=s.id
+		AND ` + unhandled + ` AND m.delivery_state IN ('waiting','uncertain','notified')
+		AND (m.wake_notices>=? OR (` + wakeTargetFilter() + `))))`
+}
+
 func (s *Store) hasPendingWakes(ctx context.Context) bool {
 	now := s.now().UnixMilli()
 	var pending int
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages m JOIN sessions s
-		ON s.family=m.recipient_family AND s.id=m.recipient_id
-		WHERE s.retired_at=0 AND s.expires_at>? AND s.family!='maintainer'
-		AND `+unhandled+` AND m.delivery_state IN ('waiting','uncertain','notified')
-		AND (m.wake_notices>=? OR (`+wakeTargetFilter()+`)))`,
-		now, wakeNoticeLimit, now).Scan(&pending)
+	err := s.db.QueryRowContext(ctx, hasPendingWakesQuery(), now, wakeNoticeLimit, now).Scan(&pending)
 	return err != nil || pending != 0
 }
 
