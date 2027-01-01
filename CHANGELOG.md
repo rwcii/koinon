@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- Antigravity CLI 1.6.7 managed context cycles recognize the lowercase slash-menu hint
+  for `/clear` and `/koinon-pickup` (#1158).
 - Decision-citation checks require the explicit `--stdin` option (#943).
 - Review checkout cleanup treats blank-only lsof stderr as a scan error (#945).
 - The source review and audit skills check decision records for unsupported clauses,

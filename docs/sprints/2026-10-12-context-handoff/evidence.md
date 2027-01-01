@@ -660,3 +660,15 @@ Live observation on Linux (2026-12-14) via `tmux capture-pane` on an active Anti
 - **Result after fix:** Skipping the bottom box only when every non-blank row matches
   `○ [HH:MM:SS] ... running` and the footer contains `· N task(s) · /tasks` restores composer and
   idle detection while keeping dialogs and uncorroborated boxes rejected (`TestAgyComposerTaskDrawer`).
+
+### Antigravity CLI 1.6.7 slash menus (#1158)
+
+A disposable Antigravity CLI 1.6.7 session on Linux was captured with `tmux capture-pane -ep`
+on 2027-01-01. The selected `/clear` and `/koinon-pickup` rows were followed by
+`↑/↓ navigate · enter select · tab complete` and the `esc to cancel` footer. Enter on
+`/clear` returned to the banner and an empty composer with `? for shortcuts`.
+
+The three `cycle-167-*.ansi` fixtures in `internal/core/testdata/agy-screens/` preserve
+these pane layouts with synthetic account and workspace details. `TestAgy167SlashMenus`
+checks the menu proofs and the cleared-screen receipt. The 1.4.7 fixtures continue to cover
+the original capitalized hint.

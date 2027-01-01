@@ -56,8 +56,11 @@ const agyPickupCommand = "/" + PickupSkillName
 // turn and an open menu each show another one.
 const agyIdleFooter = "? for shortcuts"
 
-// agyMenuHint ends the slash-command menu.
-const agyMenuHint = "↑/↓ Navigate · enter Select · tab Complete"
+// Antigravity CLI 1.6.7 lowercases the actions in the slash-command menu hint.
+const (
+	agyMenuHint     = "↑/↓ Navigate · enter Select · tab Complete"
+	agyMenuHintV167 = "↑/↓ navigate · enter select · tab complete"
+)
 
 var (
 	agyMenuRowLine    = regexp.MustCompile(`^(> |  )(/\S+)(?:\s+(.*?))?\s*$`)
@@ -148,7 +151,7 @@ func agyComposer(c codexScreen) (agyLayout, bool) {
 		line := strings.TrimSpace(c.plain[i])
 		switch m := agyMenuRowLine.FindStringSubmatch(c.plain[i]); {
 		case line == "":
-		case line == agyMenuHint:
+		case line == agyMenuHint || line == agyMenuHintV167:
 			hint = true
 		case agyScroll.MatchString(line):
 			l.complete = false
