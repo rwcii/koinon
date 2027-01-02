@@ -5,6 +5,8 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
+- The pending wake check skips handled messages so busy inbox histories do not stall daemon status and dashboard reads (#1167).
+
 ## [0.13.19] - 2027-01-01
 
 v0.13.19 restores Antigravity CLI 1.6.7 managed context cycles and includes
