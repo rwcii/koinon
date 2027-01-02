@@ -5,7 +5,16 @@ into a dated release section when promoted to `main`.
 
 ## Unreleased
 
-- The pending wake check skips handled messages so busy inbox histories do not stall daemon status and dashboard reads (#1167).
+## [0.13.20] - 2027-01-02
+
+- The pending wake check skips handled messages so busy inbox histories do
+  not stall daemon status and dashboard reads (#1167).
+
+v0.13.20 keeps schema 44. Stop the daemon and make a
+[private backup](docs/INSTALL.md#back-up-the-schema-in-use-before-upgrading)
+before following the [Go upgrade steps](docs/INSTALL.md#upgrade-the-go-runtime).
+Keep the existing service mode, prefix, and state directory. Verify v0.13.20
+and schema 44 with `koinon version` and `koinon status`.
 
 ## [0.13.19] - 2027-01-01
 
