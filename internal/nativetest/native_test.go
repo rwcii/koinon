@@ -40,8 +40,8 @@ const baseline = "3d60c73c88f3110ca4bc91a9a0cc7e16f7daf827"
 // goRelease pins the Go upgrade baseline. goReleaseVersion and goReleaseSchema
 // record that baseline's version and state schema.
 const (
-	goRelease        = "160469c2359ac03bd88677c517d89d5de7f397c6"
-	goReleaseVersion = "v0.13.18"
+	goRelease        = "d4066730f0620471eadfe2c41485439bd78bb012"
+	goReleaseVersion = "v0.13.19"
 	goReleaseSchema  = 44
 )
 
